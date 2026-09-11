@@ -366,6 +366,10 @@
 
     hideIdentifiers(document);
     decorateGrid();
+    if (document.body && typeof MutationObserver === 'function') {
+        const gridObserver = new MutationObserver(() => decorateGrid());
+        gridObserver.observe(document.body, { childList: true, subtree: true });
+    }
     decorateDetailPage();
     decorateDetailModal();
     ensureScopeNav();

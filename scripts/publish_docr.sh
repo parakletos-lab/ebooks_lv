@@ -10,9 +10,16 @@ set -euo pipefail
 #   4. Prunes all other remote tags (requires doctl) unless disabled.
 #
 # Prerequisites:
-#   doctl auth init  (and already logged in)
-#   doctl registry login
+#   doctl installed (the script validates a token or current doctl context)
+#   Docker installed and running
 #   docker buildx installed (optional for multi-arch)
+#
+# Authentication:
+#   - DOCTL_ACCESS_TOKEN or DIGITALOCEAN_ACCESS_TOKEN is used when set.
+#   - Otherwise the current doctl context is tried.
+#   - If neither works, the script prompts without echoing the token and caches
+#     it at ~/.config/ebookslv/doctl-token (or $XDG_CONFIG_HOME/ebookslv/...).
+#   - An expired or revoked cached token is rejected and replaced interactively.
 #
 # Usage:
 #   ./scripts/publish_docr.sh <version_tag>
@@ -26,6 +33,7 @@ set -euo pipefail
 #   IMAGE_NAME       (default: calibre-web-server)
 #   REGISTRY         (default: registry.digitalocean.com/ebookslv-registry)
 #   DOCTL_ACCESS_TOKEN (optional) use this token for all doctl commands instead of a saved context
+#   DIGITALOCEAN_ACCESS_TOKEN (optional alias for DOCTL_ACCESS_TOKEN)
 #   PUSH_LATEST      (default: 1) set 0 to skip pushing :latest (rare)
 #   BACKUP_TAG       (default: backup) previous latest is tagged to this before update
 #   SKIP_BACKUP      (default: 0) set 1 to skip backup tagging
@@ -51,6 +59,21 @@ DRY_RUN=${DRY_RUN:-0}
 RUN_REGISTRY_GC=${RUN_REGISTRY_GC:-1}
 GC_INCLUDE_UNTAGGED=${GC_INCLUDE_UNTAGGED:-1}
 REGISTRY_NAME_ONLY=${REGISTRY_NAME_ONLY:-${REGISTRY##*/}}
+if [[ -n "${XDG_CONFIG_HOME:-}" ]]; then
+  TOKEN_FILE="${XDG_CONFIG_HOME}/ebookslv/doctl-token"
+elif [[ -n "${HOME:-}" ]]; then
+  TOKEN_FILE="${HOME}/.config/ebookslv/doctl-token"
+else
+  TOKEN_FILE="${TMPDIR:-/tmp}/ebookslv-doctl-token"
+fi
+
+# Docker Desktop on macOS may not add its CLI and credential helper to PATH.
+for bin_dir in "/Applications/Docker.app/Contents/Resources/bin" "/opt/homebrew/bin"; do
+  if [[ -d "$bin_dir" ]]; then
+    PATH="$bin_dir:$PATH"
+  fi
+done
+export PATH
 
 doctl_cmd(){
   if [[ -n "${DOCTL_ACCESS_TOKEN}" ]]; then
@@ -60,36 +83,149 @@ doctl_cmd(){
   fi
 }
 
-require_doctl_registry_auth(){
-  local registry_name="$1"
-  local context_hint="${DOCTL_CONTEXT_HINT:-ebookslv}"
+validate_token(){
+  local candidate="$1"
+  [[ -n "$candidate" ]] || return 1
+  doctl -t "$candidate" account get >/dev/null 2>&1 \
+    && doctl -t "$candidate" registry get "$REGISTRY_NAME_ONLY" >/dev/null 2>&1
+}
 
-  if ! command -v doctl >/dev/null 2>&1; then
-    echo "doctl not found; cannot verify DigitalOcean registry authentication." >&2
+validate_saved_context(){
+  doctl account get >/dev/null 2>&1 \
+    && doctl registry get "$REGISTRY_NAME_ONLY" >/dev/null 2>&1
+}
+
+read_cached_token(){
+  [[ -f "$TOKEN_FILE" && -r "$TOKEN_FILE" ]] || return 1
+  tr -d '\r\n' < "$TOKEN_FILE"
+}
+
+cache_token(){
+  local token="$1"
+  local token_dir
+  local temp_file
+  token_dir="$(dirname "$TOKEN_FILE")"
+  temp_file="${TOKEN_FILE}.tmp.$$"
+
+  if ! mkdir -p "$token_dir"; then
+    echo "Warning: unable to create token directory; token will not be cached." >&2
+    return 0
+  fi
+  chmod 700 "$token_dir" 2>/dev/null || true
+  if printf '%s\n' "$token" > "$temp_file"; then
+    chmod 600 "$temp_file" 2>/dev/null || true
+    if ! mv -f "$temp_file" "$TOKEN_FILE"; then
+      echo "Warning: unable to cache the DigitalOcean token." >&2
+    fi
+  else
+    rm -f "$temp_file"
+    echo "Warning: unable to cache the DigitalOcean token." >&2
+  fi
+}
+
+prompt_for_token(){
+  local candidate
+  local attempt
+
+  if [[ ! -t 0 && ! -t 1 && ! -t 2 ]]; then
+    cat >&2 <<EOF
+DigitalOcean authentication is unavailable because this is not an interactive terminal.
+Set DOCTL_ACCESS_TOKEN or DIGITALOCEAN_ACCESS_TOKEN and retry.
+EOF
     exit 8
   fi
-
-  if ! doctl_cmd account get >/dev/null 2>&1; then
+  if ! exec 3<>/dev/tty || ! [[ -t 3 ]]; then
+    exec 3>&- 2>/dev/null || true
     cat >&2 <<EOF
-DigitalOcean authentication check failed.
-Run these commands before publishing:
-  doctl auth init --context ${context_hint}
-  doctl account get
-  doctl registry get ${registry_name}
-  doctl registry login
-If 'doctl account get' or 'doctl registry login' returns '401 Unable to authenticate you',
-renew the token for the active context and retry.
-You can also set DOCTL_ACCESS_TOKEN for this script run to bypass saved contexts.
+DigitalOcean authentication is unavailable because no controlling terminal is available.
+Set DOCTL_ACCESS_TOKEN or DIGITALOCEAN_ACCESS_TOKEN and retry.
 EOF
     exit 8
   fi
 
-  if ! doctl_cmd registry get "${registry_name}" >/dev/null 2>&1; then
+  for attempt in 1 2 3; do
+    candidate=""
+    printf 'DigitalOcean Personal Access Token: ' >&3
+    if ! IFS= read -r -s candidate <&3; then
+      printf '\n' >&3 || true
+      exec 3>&-
+      echo "Unable to read the DigitalOcean token." >&2
+      exit 8
+    fi
+    printf '\n' >&3
+
+    if validate_token "$candidate"; then
+      exec 3>&-
+      DOCTL_ACCESS_TOKEN="$candidate"
+      cache_token "$candidate"
+      return 0
+    fi
+    echo "The token was rejected or cannot access ${REGISTRY_NAME_ONLY}. Try again." >&2
+  done
+
+  exec 3>&-
+  echo "Three invalid DigitalOcean tokens were entered." >&2
+  exit 8
+}
+
+require_doctl_registry_auth(){
+  local registry_name="$1"
+  local context_hint="${DOCTL_CONTEXT_HINT:-ebookslv}"
+  local cached_token=""
+
+  if ! command -v doctl >/dev/null 2>&1; then
+    echo "doctl not found; install it before publishing (macOS: brew install doctl)." >&2
+    exit 8
+  fi
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "docker not found; start Docker Desktop or install Docker before publishing." >&2
+    exit 8
+  fi
+  if ! docker info >/dev/null 2>&1; then
+    echo "Docker is installed but the daemon is not available; start Docker and retry." >&2
+    exit 8
+  fi
+
+  if [[ -n "${DOCTL_ACCESS_TOKEN}" ]]; then
+    if validate_token "${DOCTL_ACCESS_TOKEN}"; then
+      echo "Using the DigitalOcean token from the environment."
+    else
+      echo "The DigitalOcean token from the environment is invalid or expired." >&2
+      DOCTL_ACCESS_TOKEN=""
+    fi
+  fi
+
+  if [[ -z "${DOCTL_ACCESS_TOKEN}" ]]; then
+    cached_token="$(read_cached_token 2>/dev/null || true)"
+    if [[ -n "$cached_token" ]] && validate_token "$cached_token"; then
+      DOCTL_ACCESS_TOKEN="$cached_token"
+      echo "Using the cached DigitalOcean token."
+    fi
+  fi
+
+  if [[ -z "${DOCTL_ACCESS_TOKEN}" ]] && validate_saved_context; then
+    echo "Using the current doctl authentication context."
+  elif [[ -z "${DOCTL_ACCESS_TOKEN}" ]]; then
+    prompt_for_token
+    echo "DigitalOcean token accepted and cached at ${TOKEN_FILE}."
+  fi
+
+  if ! doctl_cmd registry get "$registry_name" >/dev/null 2>&1; then
     cat >&2 <<EOF
 DigitalOcean registry access check failed for '${registry_name}'.
-Verify the active doctl context can access this registry:
+Verify that the token has registry read/write access:
   doctl registry get ${registry_name}
   doctl registry login
+EOF
+    exit 8
+  fi
+
+  if ! doctl_cmd registry login; then
+    cat >&2 <<EOF
+Docker registry login failed.
+Check that Docker is running and retry. The DigitalOcean token itself passed validation.
+For a saved-context setup, you can also run:
+  doctl auth init --context ${context_hint}
 EOF
     exit 8
   fi
@@ -329,4 +465,17 @@ if [[ "${SHOULD_UPDATE_VERSION_FILE}" == "1" ]]; then
   persist_version_file "$VERSION_FILE" "$VERSION" || true
 fi
 
-echo "Done. Registry should now contain at most: latest and ${BACKUP_TAG}."
+if [[ "${DRY_RUN}" == "1" ]]; then
+  echo "Dry run complete. No server update is required."
+elif [[ "${PUSH_LATEST}" == "1" ]]; then
+  echo "Done. Registry should now contain at most: latest and ${BACKUP_TAG}."
+  cat <<'EOF'
+
+To update the server to the newly published image:
+  cd /opt/ebooks_lv/
+  bash ./scripts/ebooks_lv_setup.sh
+EOF
+else
+  echo "Done. The version-tagged image was published, but :latest was not updated (PUSH_LATEST=0)."
+  echo "The server update hint was skipped because the droplet pulls :latest."
+fi

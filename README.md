@@ -3,9 +3,16 @@
 DigitalOcean registry name: `ebookslv-registry` (already referenced in `compose.yaml`).
 
 ### One-time Setup
-1. Install/do auth: `doctl auth init`
-2. Login Docker to DOCR: `doctl registry login`
-3. (Optional) Create registry (if not yet): `doctl registry create ebookslv-registry` (skip if exists)
+1. Install `doctl` (macOS: `brew install doctl`).
+2. Ensure Docker is installed and running.
+3. (Optional) Create the registry if it does not exist:
+   `doctl registry create ebookslv-registry`
+
+The publishing script handles authentication. It uses `DOCTL_ACCESS_TOKEN` or
+`DIGITALOCEAN_ACCESS_TOKEN` when set, then tries the current `doctl` context.
+If neither is valid, it prompts for a token without echoing it and caches the
+validated token at `~/.config/ebookslv/doctl-token` (or under `$XDG_CONFIG_HOME`).
+An expired or revoked cached token is rejected and replaced on the next run.
 
 ### Build & Push (manual)
 ```
@@ -27,7 +34,18 @@ chmod +x scripts/publish_docr.sh
 ./scripts/publish_docr.sh v0.1.0
 ```
 
+On the first run, enter the DigitalOcean Personal Access Token when prompted.
+Future runs reuse the validated cached token; if it expires, the script asks for
+an updated token. The token file is user-only (`0600`) and is not part of the repository.
+
 The script prunes every remote tag except `latest` and `backup`, then starts a DigitalOcean registry garbage collection run (including untagged manifests) so only those two tags remain. It prefers the modern `doctl registry garbage-collection start --force` invocation and falls back to the legacy `--disable-confirmation` flag if needed. Set `RUN_REGISTRY_GC=0` to skip the GC step or `GC_INCLUDE_UNTAGGED=0` to leave dangling manifests for later cleanup.
+
+After a successful `:latest` publish, update the droplet using the command printed by the script:
+
+```bash
+cd /opt/ebooks_lv/
+bash ./scripts/ebooks_lv_setup.sh
+```
 
 Tag with git commit:
 ```
