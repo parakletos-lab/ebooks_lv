@@ -219,7 +219,7 @@ while url:
     r = http_get(url)
     data = r.json()
     process(data.get('products', []))
-    url = data.get('next_page_uri') and base + data['next_page_uri']
+    url = data.get('next_page_uri') and _pagination_url(data['next_page_uri'])
 ```
 
 ### Batch Update by SKU (payload skeleton)

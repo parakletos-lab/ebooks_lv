@@ -996,6 +996,19 @@ def _api_url(path: str) -> str:
     return base + path
 
 
+def _pagination_url(uri: str) -> str:
+    """Resolve an API pagination path without forwarding credentials to another host."""
+    base = config.mozello_api_base().rstrip('/')
+    base_parts = urlsplit(base)
+    parts = urlsplit(uri)
+    if parts.scheme or parts.netloc or not uri.startswith('/') or uri.startswith('//'):
+        raise ValueError("invalid pagination URI")
+    base_path = base_parts.path.rstrip('/')
+    if base_path and (parts.path == base_path or parts.path.startswith(base_path + '/')):
+        return f"{base_parts.scheme}://{base_parts.netloc}{uri}"
+    return base + uri
+
+
 def list_products_full(page_size: int = 100, max_pages: int = 200) -> Tuple[bool, Dict[str, Any]]:
     """Fetch all products (paginated). Returns (ok, data).
 
@@ -1032,8 +1045,7 @@ def list_products_full(page_size: int = 100, max_pages: int = 200) -> Tuple[bool
                 })
             next_rel = payload.get("next_page_uri")
             if next_rel:
-                base = config.mozello_api_base().rstrip('/')
-                next_url = base + next_rel
+                next_url = _pagination_url(next_rel)
             else:
                 next_url = None
         return True, {"products": products, "count": len(products), "pages": pages}
@@ -1382,8 +1394,7 @@ def fetch_paid_orders(
                     orders.append(entry)
             next_rel = payload.get("next_page_uri")
             if next_rel:
-                base = config.mozello_api_base().rstrip('/')
-                next_url = base + next_rel
+                next_url = _pagination_url(next_rel)
             else:
                 next_url = None
         return True, {"orders": orders, "count": len(orders), "pages": pages}
