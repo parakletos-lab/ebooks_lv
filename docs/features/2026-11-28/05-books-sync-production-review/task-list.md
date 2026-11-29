@@ -1,5 +1,7 @@
 # Books Sync production review task list
 
+Implemented and verified in local QA. See the [operator workflow](spec.md#operator-workflow) for the current actions and what reaches Mozello.
+
 - [x] Compare all eight fields. Allow title, description, series and series position; keep authors, tags, language and publisher read-only. Verify the reader still opens the EPUB after changing the title without moving files.
 - [x] Highlight eligible differences, render unchecked checkboxes and disable **Update metadata** until a field is selected. Confirm the selected fields and submit their keys with the current comparison revision.
 - [x] Validate the selection against the current preview and preserve unselected values. Verify admin access, CSRF, stale comparisons, invalid field keys and series-position dependencies.

@@ -16,7 +16,7 @@ Dainis accepted the revised scope on 27 November. The three estimated features t
 
 - **Delivered:** OPDS entitlement checks, screen wake lock in visual readers, the "Lieto kā lietotni" guide link, and EPUB metadata import on new uploads.
 - **Delivered as a bonus:** Books Sync can compare stored EPUB metadata, apply supported corrections, ignore a reviewed difference, or open the normal edit page without re-uploading the book.
-- **Local QA passed:** Per-field selection in Books Sync and text-only sync to Mozello. Awaiting deployment and production checks.
+- **Implemented and verified locally:** [Books Sync per-field updates and text-only Mozello sync](05-books-sync-production-review/spec.md#operator-workflow). The operator can update supported fields, edit others manually, or ignore intentional differences. Production checks are tracked separately.
 - **Deferred:** OPDS sign-in onboarding and production purchase verification in external readers, a pre-save duplicate choice for new uploads, full PWA installation, and the existing DJV/DJVU decoder issue. See each task list for verification still pending.
 
 ## Local QA
