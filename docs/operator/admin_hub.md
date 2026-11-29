@@ -20,7 +20,7 @@ This document explains what each card is and where it leads.
 
 ### 1.3 Books
 - Opens: [/admin/ebookslv/books/](/admin/ebookslv/books/)
-- What it does: sync Calibre library books to Mozello products (load products, export/update a product, sync/push pricing, and handle product maintenance actions).
+- What it does: review and correct library metadata from the stored EPUB, and sync books and prices with Mozello.
 
 ### 1.4 Email Templates
 - Opens: [/admin/ebookslv/email-templates/](/admin/ebookslv/email-templates/)

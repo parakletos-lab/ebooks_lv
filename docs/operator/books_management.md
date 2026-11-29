@@ -5,7 +5,7 @@ This is a simplified runbook for day-to-day book management.
 You will work in two places:
 
 - **Calibre** (where book files and book details live)
-- **ebooks.lv Admin → Books Sync** ([/admin/ebookslv/books/](/admin/ebookslv/books/)) (where you push/sync to Mozello)
+- **ebooks.lv Admin → Books Sync** ([/admin/ebookslv/books/](/admin/ebookslv/books/)) (where you review EPUB metadata and sync books with Mozello)
 
 ---
 
@@ -64,6 +64,17 @@ Use this if someone changed the price directly in Mozello.
 
 1. Open [/admin/ebookslv/books/](/admin/ebookslv/books/).
 2. Click **Delete** for the product.
+
+### 2.6 Review or correct metadata on an existing book
+
+1. Open [Books Sync](/admin/ebookslv/books/). Use **Filter books** to find the book by ID, title, author, or description. Enter at least four characters for text search; a short exact book ID works immediately. The **25 / 50 / 100 / All** controls limit the rows shown, not the search. Use **×** to clear the filter.
+2. Expand the book using the arrow before its ID. Compare **In the library** with **In the EPUB**. **Metadata differs** means the values need review, not that the EPUB is necessarily correct. A value present only in the library is not flagged or erased.
+3. Choose an action above the comparison:
+   - **Update metadata** applies only fields marked **Will update**, after you confirm. It can remove a translator explicitly identified in the EPUB from the author list, or import a usable series and position. It does not replace the EPUB or change the book ID, price, Mozello product link, or purchases.
+   - **Ignore differences** keeps the library values and dismisses the badge for this comparison. If the book metadata or EPUB changes, the differences can appear again.
+   - **Edit book** opens the normal Calibre edit page. Use it for manual corrections, such as a different spelling of an author's name, or when no EPUB can be read. Opening the edit page does not save anything.
+
+If **Update metadata** is absent, there is no automatic correction to apply. Use **Edit book** to make a manual correction, or **Ignore differences** if the current values are intentional. Do not upload the book again just to fix its metadata: the normal upload can create a separate book record even if it warns about a duplicate.
 
 ---
 

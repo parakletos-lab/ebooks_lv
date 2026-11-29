@@ -20,7 +20,7 @@
 
 ### 1.3 Grāmatas
 - Atver: [/admin/ebookslv/books/](/admin/ebookslv/books/)
-- Apraksts: Calibre bibliotēkas grāmatu sinhronizācija ar Mozello produktiem (produktu ielāde, eksports un atjaunināšana, cenu sinhronizācija un uzturēšanas darbības).
+- Apraksts: pārbaudiet un labojiet bibliotēkas metadatus, salīdzinot tos ar EPUB failu, un sinhronizējiet grāmatas un cenas ar Mozello.
 
 ### 1.4 E-pasta šabloni
 - Atver: [/admin/ebookslv/email-templates/](/admin/ebookslv/email-templates/)
