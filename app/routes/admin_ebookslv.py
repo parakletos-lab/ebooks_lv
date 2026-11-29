@@ -235,7 +235,7 @@ def books_page():  # pragma: no cover - thin render wrapper
     auth = _require_admin()
     if auth is not True:
         return auth
-    return _render_admin_page("ebookslv_books_admin.html")
+    return _render_admin_page("ebookslv_books_admin.html", ub_csrf_token=generate_csrf())
 
 
 @bp.route("/email-templates/", methods=["GET"])
@@ -399,6 +399,7 @@ def api_books_data():
     if auth is not True:
         return auth
     rows = books_sync.list_calibre_books()
+    books_sync.prune_epub_review_cache([row['book_id'] for row in rows])
     return jsonify({"rows": rows, "source": "calibre"})
 
 
@@ -422,6 +423,20 @@ def api_book_metadata_review(book_id: int):
     response = jsonify(result)
     response.cache_control.no_store = True
     return response
+
+
+@bp.post("/books/api/<int:book_id>/metadata")
+def api_apply_book_metadata(book_id: int):
+    auth = _require_admin_json()
+    if auth is not True:
+        return auth
+    payload = request.get_json(silent=True)
+    revision = payload.get('revision') if isinstance(payload, dict) else None
+    if not isinstance(revision, str) or len(revision) != 64:
+        return _json_error('invalid_preview', 400)
+    if not books_sync.apply_book_metadata(book_id, revision):
+        return _json_error('stale_preview', 409)
+    return jsonify(books_sync.review_book_metadata(book_id))
 
 
 _PRODUCT_CACHE = {"loaded": False, "products": []}

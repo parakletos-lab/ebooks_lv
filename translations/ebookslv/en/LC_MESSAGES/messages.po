@@ -1352,3 +1352,31 @@ msgstr "SIA Parakletos is implementing project LIAA contract No. 9.2-17-L-2025/8
 #: app/routes/overrides/nav_injection.py:284
 msgid "Projekts tiek finansēts Atveseļošanās fonda ietvaros ar Eiropas Savienības atbalstu sadarbībā ar Latvijas Investīciju un attīstības aģentūru."
 msgstr "The project is funded within the framework of the Atveseļošanās Fund with support from the European Union in cooperation with the Investment and Development Agency of Latvia."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Metadata differs"
+msgstr "Metadata differs"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Update metadata"
+msgstr "Update metadata"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Only highlighted fields marked for update will change."
+msgstr "Only highlighted fields marked for update will change."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Will update"
+msgstr "Will update"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Update these library fields from the EPUB? The file, price and purchases will not change."
+msgstr "Update these library fields from the EPUB? The file, price and purchases will not change."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Could not update metadata. Reopen the details and try again."
+msgstr "Could not update metadata. Reopen the details and try again."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Metadata updated."
+msgstr "Metadata updated."

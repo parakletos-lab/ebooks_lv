@@ -12,7 +12,10 @@ from .users_books import (  # noqa: F401
 	ResetPasswordToken,
 )
 
+from .epub_metadata_cache import EpubMetadataCache
+
 __all__ = [
+	"EpubMetadataCache",
 	"UserFilter",
 	"MozelloOrder",
 	"Base",

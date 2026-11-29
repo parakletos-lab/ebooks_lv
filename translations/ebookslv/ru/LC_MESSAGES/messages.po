@@ -1352,3 +1352,31 @@ msgstr "Компания SIA Parakletos реализует проект по д�
 #: app/routes/overrides/nav_injection.py:284
 msgid "Projekts tiek finansēts Atveseļošanās fonda ietvaros ar Eiropas Savienības atbalstu sadarbībā ar Latvijas Investīciju un attīstības aģentūru."
 msgstr "Проект финансируется в рамках фонда Atveseļošanās при поддержке Европейского Союза в сотрудничестве с Латвийским агентством инвестиций и развития."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Metadata differs"
+msgstr "Метаданные отличаются"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Update metadata"
+msgstr "Обновить метаданные"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Only highlighted fields marked for update will change."
+msgstr "Изменятся только поля, отмеченные для обновления."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Will update"
+msgstr "Будет обновлено"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Update these library fields from the EPUB? The file, price and purchases will not change."
+msgstr "Обновить эти поля библиотеки из EPUB? Файл, цена и покупки не изменятся."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Could not update metadata. Reopen the details and try again."
+msgstr "Не удалось обновить метаданные. Откройте сведения заново и повторите попытку."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Metadata updated."
+msgstr "Метаданные обновлены."

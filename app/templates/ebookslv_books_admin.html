@@ -11,8 +11,14 @@
     <div class="mz-book-filter">
       <div class="mz-filter-field">
         <label for="mz-book-filter">{{ _('Filter books') }}</label>
-        <input id="mz-book-filter" class="form-control input-sm" type="search" maxlength="128"
-               placeholder="{{ _('Book ID, title, author or description') }}">
+        <div class="mz-filter-input">
+          <input id="mz-book-filter" class="form-control input-sm" type="search" maxlength="128"
+                 placeholder="{{ _('Book ID, title, author or description') }}">
+          <button type="button" class="btn btn-default btn-sm" id="mz-clear-filter"
+                  title="{{ _('Clear') }}" aria-label="{{ _('Clear') }}" disabled>
+            <span class="glyphicon glyphicon-remove" aria-hidden="true"></span>
+          </button>
+        </div>
       </div>
       <div class="btn-group mz-row-limit" id="mz-row-limit" role="group" aria-label="{{ _('Rows to show') }}">
         {% for limit in [25, 50, 100, 0] %}
@@ -55,6 +61,7 @@
     <div class="mz-log" id="mz-log"></div>
   </div>
 </div>
+<input type="hidden" id="mz-metadata-csrf" name="csrf_token" value="{{ ub_csrf_token }}">
 <script>
 (function(){
   'use strict';
@@ -78,9 +85,15 @@
     "library": _('In the library'),
     "epub": _('In the EPUB'),
     "differs": _('Differs'),
+    "metadataDiffers": _('Metadata differs'),
+    "updateMetadata": _('Update metadata'),
+    "updateFields": _('Only highlighted fields marked for update will change.'),
+    "willUpdate": _('Will update'),
+    "confirmUpdate": _('Update these library fields from the EPUB? The file, price and purchases will not change.'),
+    "updateFailed": _('Could not update metadata. Reopen the details and try again.'),
+    "metadataUpdated": _('Metadata updated.'),
     "fieldTitle": _('Title'),
     "fieldAuthors": _('Authors'),
-    "fieldTranslators": _('Translators'),
     "fieldSeries": _('Series'),
     "fieldPosition": _('Series position'),
     "fieldLanguage": _('Language'),
@@ -143,6 +156,7 @@
 
   const tbody = document.getElementById('mz-books-tbody');
   const filterInput = document.getElementById('mz-book-filter');
+  const clearFilter = document.getElementById('mz-clear-filter');
   const logBox = document.getElementById('mz-log');
   const btnReload = document.getElementById('btn-reload-calibre');
   const btnLoad = document.getElementById('btn-load-products');
@@ -156,6 +170,17 @@
   let rowLimit = 25;
   let expandedId = null;
   const metadata = new Map();
+  const metadataQueue = new Set();
+  let metadataInFlight = 0;
+  const metadataObserver = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+    for(const entry of entries){
+      if(!entry.target.isConnected) continue;
+      const id = Number(entry.target.dataset.metadata);
+      if(entry.isIntersecting && !metadata.has(id)) metadataQueue.add(id);
+      else metadataQueue.delete(id);
+    }
+    loadQueuedMetadata();
+  });
   let filter = '';
   let searchTimer;
   let searchVersion = 0;
@@ -189,6 +214,8 @@
   }
 
   function clearTable(){
+    metadataObserver?.disconnect();
+    metadataQueue.clear();
     tbody.innerHTML = '';
   }
 
@@ -212,15 +239,16 @@
       const fallbackTitle = r.orphan ? strings.orphanPlaceholder : '';
       const canExpand = !r.orphan && Number.isInteger(r.book_id);
       const expanded = canExpand && expandedId === r.book_id;
-      const chevron = expanded ? 'up' : 'down';
       const checked = metadata.get(r.book_id)?.data;
-      const differs = !expanded && checked && ['authors', 'series', 'position'].some(field => differsIn(checked, field));
       tr.innerHTML = `
-        <td class="mz-expand-col">${canExpand ? `<button class="btn btn-default btn-xs" type="button"
-          data-metadata="${r.book_id}" title="${escapeHtml(strings.details)}" aria-label="${escapeHtml(strings.details)}"
-          aria-expanded="${expanded}"><span class="glyphicon glyphicon-chevron-${chevron}" aria-hidden="true"></span></button>` : ''}</td>
+        <td class="mz-expand-col">${canExpand ? `<button class="mz-metadata-toggle" type="button"
+          data-metadata="${r.book_id}" title="${escapeHtml(strings.details)}" aria-label="${escapeHtml(strings.details)} ${r.book_id}"
+          aria-expanded="${expanded}"${expanded ? ` aria-controls="mz-metadata-${r.book_id}"` : ''}>
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg></button>` : ''}</td>
         <td>${r.book_id ?? '—'}</td>
-        <td>${escapeHtml(r.title ?? fallbackTitle ?? '')}${differs ? ` <span class="label mz-difference-label">${escapeHtml(strings.differs)}</span>` : ''}</td>
+        <td>${escapeHtml(r.title ?? fallbackTitle ?? '')}${canExpand ? ` <span class="label mz-difference-label" data-metadata-badge${hasDifferences(checked) ? '' : ' hidden'}>${escapeHtml(strings.metadataDiffers)}</span>` : ''}</td>
         <td>${r.mz_price != null ? r.mz_price : ''}</td>
         <td class="mz-col">${renderSyncCell(r)}</td>
         <td class="mz-col">${renderDeleteCell(r)}</td>`;
@@ -237,6 +265,11 @@
       frag.appendChild(message);
     }
     tbody.appendChild(frag);
+    if(metadataObserver){
+      for(const button of tbody.querySelectorAll('[data-metadata]')){
+        if(!metadata.has(Number(button.dataset.metadata))) metadataObserver.observe(button);
+      }
+    }
   }
 
   function matchesFilter(row){
@@ -261,7 +294,14 @@
     render();
   });
 
+  clearFilter.addEventListener('click', () => {
+    filterInput.value = '';
+    filterInput.dispatchEvent(new Event('input'));
+    filterInput.focus();
+  });
+
   filterInput.addEventListener('input', () => {
+    clearFilter.disabled = !filterInput.value;
     clearTimeout(searchTimer);
     const version = ++searchVersion;
     filter = filterInput.value.trim().toLocaleLowerCase();
@@ -296,9 +336,14 @@
     return left !== right;
   }
 
+  function hasDifferences(data){
+    return !!data && ['authors', 'series', 'position'].some(field => differsIn(data, field));
+  }
+
   function renderDetails(entry){
     const row = document.createElement('tr');
     row.className = 'mz-metadata-row';
+    row.id = `mz-metadata-${expandedId}`;
     const cell = row.insertCell();
     cell.colSpan = 6;
     if(!entry || !entry.data){
@@ -306,37 +351,106 @@
       return row;
     }
     const {library, epub, status} = entry.data;
+    // EPUB translator roles still drive author corrections. Show a separate row
+    // only if the library starts storing translators as their own field.
     const fields = [
-      ['title', 'fieldTitle'], ['authors', 'fieldAuthors'], ['translators', 'fieldTranslators'],
+      ['title', 'fieldTitle'], ['authors', 'fieldAuthors'],
       ['series', 'fieldSeries'], ['position', 'fieldPosition'], ['language', 'fieldLanguage'],
       ['publisher', 'fieldPublisher'], ['tags', 'fieldTags'], ['description', 'fieldDescription']
     ];
     const show = value => escapeHtml((Array.isArray(value) ? value.join(', ') : value) || '—');
     const items = fields.map(([field, label]) => {
-      const changed = ['authors', 'series', 'position'].includes(field) && differsIn(entry.data, field);
+      const proposed = Object.prototype.hasOwnProperty.call(entry.data.changes || {}, field);
+      const changed = proposed || (['authors', 'series', 'position'].includes(field) && differsIn(entry.data, field));
       return `<tr class="${changed ? 'mz-metadata-difference' : ''}">
-        <th scope="row">${escapeHtml(t(label))}${changed ? ` <span class="label mz-difference-label">${escapeHtml(strings.differs)}</span>` : ''}</th>
+        <th scope="row">${escapeHtml(t(label))}${changed ? ` <span class="label mz-difference-label">${escapeHtml(proposed ? strings.willUpdate : strings.differs)}</span>` : ''}</th>
         <td>${show(library[field])}</td>${epub ? `<td>${show(epub[field])}</td>` : ''}</tr>`;
     }).join('');
     const notice = status === 'ok' ? '' : `<p>${escapeHtml(t(status === 'missing' ? 'epubMissing' : 'epubUnavailable'))}</p>`;
     cell.innerHTML = `${notice}<table class="table table-condensed mz-metadata-table"><thead><tr><th></th>
       <th>${escapeHtml(strings.library)}</th>${epub ? `<th>${escapeHtml(strings.epub)}</th>` : ''}
       </tr></thead><tbody>${items}</tbody></table>`;
+    if(Object.keys(entry.data.changes || {}).length || entry.message){
+      const actions = document.createElement('div');
+      actions.className = 'mz-metadata-actions';
+      const note = document.createElement('span');
+      note.textContent = entry.message || strings.updateFields;
+      actions.append(note);
+      if(Object.keys(entry.data.changes || {}).length){
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-sm mz-update-metadata';
+        button.textContent = strings.updateMetadata;
+        button.disabled = !!entry.updating;
+        button.addEventListener('click', () => updateMetadata(expandedId, entry));
+        actions.prepend(button);
+      }
+      cell.prepend(actions);
+    }
     return row;
   }
 
-  async function toggleMetadata(id){
-    expandedId = expandedId === id ? null : id;
+  async function updateMetadata(id, entry){
+    if(metadata.get(id) !== entry || entry.updating || !window.confirm(strings.confirmUpdate)) return;
+    entry.updating = true;
     render();
-    if(expandedId === null || metadata.has(id)) return;
+    try {
+      entry.data = await fetchJSON('/admin/ebookslv/books/api/' + id + '/metadata', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': document.getElementById('mz-metadata-csrf').value},
+        body: JSON.stringify({revision: entry.data.revision})
+      });
+      entry.message = strings.metadataUpdated;
+    } catch(e){
+      // Drop the stale preview so reopening the row runs a new comparison.
+      metadata.delete(id);
+      if(expandedId === id) expandedId = null;
+      window.alert(strings.updateFailed);
+    } finally {
+      entry.updating = false;
+      render();
+    }
+  }
+
+  function toggleMetadata(id){
+    expandedId = expandedId === id ? null : id;
+    if(expandedId === id && metadata.get(id)?.error) metadata.delete(id);
+    render();
+    loadQueuedMetadata();
+  }
+
+  function loadQueuedMetadata(){
+    while(metadataInFlight < 2){
+      const expandedNeedsLoad = expandedId !== null && !metadata.has(expandedId) &&
+        tbody.querySelector(`[data-metadata="${expandedId}"]`);
+      const id = expandedNeedsLoad ? expandedId : metadataQueue.values().next().value;
+      if(id === undefined) return;
+      metadataQueue.delete(id);
+      if(metadata.has(id)) continue;
+      loadMetadata(id);
+    }
+  }
+
+  async function loadMetadata(id){
     const entry = {};
     metadata.set(id, entry);
+    metadataInFlight++;
     try {
       entry.data = await fetchJSON('/admin/ebookslv/books/api/' + id + '/metadata');
     } catch(e){
       entry.error = true;
+    } finally {
+      metadataInFlight--;
     }
-    if(expandedId === id && metadata.get(id) === entry) render();
+    if(metadata.get(id) === entry){
+      const button = tbody.querySelector(`[data-metadata="${id}"]`);
+      if(button){
+        const bookRow = button.closest('tr');
+        bookRow.querySelector('[data-metadata-badge]').hidden = !hasDifferences(entry.data);
+        if(expandedId === id) bookRow.nextElementSibling.replaceWith(renderDetails(entry));
+      }
+    }
+    loadQueuedMetadata();
   }
 
   function renderSyncCell(r){

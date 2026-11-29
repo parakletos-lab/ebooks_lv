@@ -11,9 +11,10 @@ from typing import Dict, Iterable, List, Optional, Tuple, Set
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile
 from zlib import error as ZlibError
-import os, sqlite3, base64, json
+import hashlib, os, re, sqlite3, base64, json
 
-from app.utils.epub_metadata import describe_metadata, read_epub_metadata
+from app.db.repositories import epub_metadata_cache
+from app.utils.epub_metadata import describe_metadata, read_epub_metadata, series_name_key
 from app.utils.logging import get_logger
 
 LOG = get_logger("books_sync")
@@ -87,45 +88,121 @@ def search_metadata_ids(query: str) -> list[int]:
         return [row['id'] for row in rows]
 
 
+_EPUB_CACHE_VERSION = 1  # Bump when parsed comparison fields change.
+
+
+def _epub_fingerprint(candidate: Path, book_uuid: str | None) -> str:
+    stat = candidate.stat()
+    identity = (_EPUB_CACHE_VERSION, book_uuid, str(candidate), stat.st_dev, stat.st_ino,
+                stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    return hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+
+
+def prune_epub_review_cache(live_book_ids: list[int]) -> None:
+    epub_metadata_cache.prune(str(Path(_library_root()).resolve()), live_book_ids)
+
+
 def review_book_metadata(book_id: int) -> dict | None:
-    """Read an existing book and its stored EPUB without altering the library."""
+    """Compare current library values with the stored EPUB, reusing parsed metadata."""
     with closing(_connect_ro()) as conn:
-        book = conn.execute('SELECT title, path, series_index FROM books WHERE id = ?', (book_id,)).fetchone()
-        if book is None:
-            return None
+        return _review_book_metadata(conn, book_id, use_cache=True)
 
-        def values(sql: str) -> list[str]:
-            return [row[0] for row in conn.execute(sql, (book_id,)) if row[0]]
 
-        series = values('SELECT s.name FROM series s JOIN books_series_link l ON s.id=l.series WHERE l.book=? ORDER BY l.id')
-        comments = values('SELECT text FROM comments WHERE book=? LIMIT 1')
-        publishers = values('SELECT p.name FROM publishers p JOIN books_publishers_link l ON p.id=l.publisher WHERE l.book=? ORDER BY l.id')
-        languages = values('SELECT l.lang_code FROM languages l JOIN books_languages_link b ON l.id=b.lang_code WHERE b.book=? ORDER BY b.item_order')
-        library = {
-            'title': book['title'],
-            'authors': values('SELECT a.name FROM authors a JOIN books_authors_link l ON a.id=l.author WHERE l.book=? ORDER BY l.id'),
-            'series': series[0] if series else '',
-            'position': format(book['series_index'], 'g') if series and book['series_index'] is not None else '',
-            'publisher': publishers[0] if publishers else '',
-            'language': ', '.join(_normalize_language_code(code) or code for code in languages),
-            'tags': values('SELECT t.name FROM tags t JOIN books_tags_link l ON t.id=l.tag WHERE l.book=? ORDER BY l.id'),
-            'description': _description_text(comments[0]) if comments else '',
-        }
-        file = conn.execute("SELECT name FROM data WHERE book=? AND format='EPUB'", (book_id,)).fetchone()
+def _review_book_metadata(conn: sqlite3.Connection, book_id: int, *, use_cache: bool = False) -> dict | None:
+    book = conn.execute('SELECT uuid, title, path, series_index FROM books WHERE id = ?', (book_id,)).fetchone()
+    if book is None:
+        return None
+
+    def values(sql: str) -> list[str]:
+        return [row[0] for row in conn.execute(sql, (book_id,)) if row[0]]
+
+    series = values('SELECT s.name FROM series s JOIN books_series_link l ON s.id=l.series WHERE l.book=? ORDER BY l.id')
+    comments = values('SELECT text FROM comments WHERE book=? LIMIT 1')
+    publishers = values('SELECT p.name FROM publishers p JOIN books_publishers_link l ON p.id=l.publisher WHERE l.book=? ORDER BY l.id')
+    languages = values('SELECT l.lang_code FROM languages l JOIN books_languages_link b ON l.id=b.lang_code WHERE b.book=? ORDER BY b.item_order')
+    library = {
+        'title': book['title'],
+        'authors': values('SELECT a.name FROM authors a JOIN books_authors_link l ON a.id=l.author WHERE l.book=? ORDER BY l.id'),
+        'series': series[0] if series else '',
+        'position': str(book['series_index']).removesuffix('.0') if series and book['series_index'] is not None else '',
+        'publisher': publishers[0] if publishers else '',
+        'language': ', '.join(_normalize_language_code(code) or code for code in languages),
+        'tags': values('SELECT t.name FROM tags t JOIN books_tags_link l ON t.id=l.tag WHERE l.book=? ORDER BY l.id'),
+        'description': _description_text(comments[0]) if comments else '',
+    }
+    file = conn.execute("SELECT name FROM data WHERE book=? AND format='EPUB'", (book_id,)).fetchone()
     if file is None:
         return {'library': library, 'epub': None, 'status': 'missing'}
 
     try:
         root = Path(_library_root()).resolve(strict=True)
-        candidate = (root / book['path'] / (file['name'] + '.epub')).resolve(strict=True)
+        stored_path = root / book['path'] / (file['name'] + '.epub')
+        candidate = stored_path.resolve(strict=True)
         if not candidate.is_relative_to(root) or not candidate.is_file():
             return {'library': library, 'epub': None, 'status': 'unavailable'}
-        epub = describe_metadata(read_epub_metadata(str(candidate)))
-        epub['description'] = _description_text(epub['description'])
-        epub['language'] = _normalize_language_code(epub['language']) or epub['language']
+        fingerprint = _epub_fingerprint(candidate, book['uuid'])
+        epub = epub_metadata_cache.get(str(root), book_id, fingerprint) if use_cache else None
+        cache_miss = epub is None
+        if cache_miss:
+            epub = describe_metadata(read_epub_metadata(str(candidate)))
+            epub['description'] = _description_text(epub['description'])
+            epub['language'] = _normalize_language_code(epub['language']) or epub['language']
+        if stored_path.resolve(strict=True) != candidate or _epub_fingerprint(candidate, book['uuid']) != fingerprint:
+            return {'library': library, 'epub': None, 'status': 'unavailable'}
+        if use_cache and cache_miss:
+            epub_metadata_cache.put(str(root), book_id, fingerprint, epub)
     except (OSError, ValueError, RuntimeError, BadZipFile, ET.ParseError, LookupError, ZlibError):
         return {'library': library, 'epub': None, 'status': 'unavailable'}
-    return {'library': library, 'epub': epub, 'status': 'ok'}
+    changes = _metadata_changes(library, epub)
+    revision = hashlib.sha256(json.dumps([book_id, fingerprint, library, epub, changes],
+                                         sort_keys=True).encode()).hexdigest()
+    return {'library': library, 'epub': epub, 'status': 'ok', 'changes': changes, 'revision': revision}
+
+
+def _metadata_changes(library: dict, epub: dict) -> dict:
+    changes = {}
+    # Remove explicit translator links only. Never replace or rename a shared author.
+    retained = [name for name in library['authors'] if name not in epub['translators']]
+    if retained and retained != library['authors'] and sorted(retained) == sorted(epub['authors']):
+        changes['authors'] = retained
+    position = epub['position']
+    if epub['series'] and re.fullmatch(r'[0-9]{1,16}', position) and int(position) <= 2**53 - 1:
+        if series_name_key(library['series']) != series_name_key(epub['series']):
+            changes['series'] = epub['series']
+        if library['position'] != str(int(position)):
+            changes['position'] = str(int(position))
+    return changes
+
+
+def apply_book_metadata(book_id: int, revision: str) -> bool:
+    """Apply a fresh preview to one book; do not touch files or shop data."""
+    with closing(_connect_rw()) as conn, conn:
+        # Calibre's books trigger requires the function even on updates that never set title.
+        conn.create_function('title_sort', 1, lambda title: title)
+        conn.execute('BEGIN IMMEDIATE')
+        review = _review_book_metadata(conn, book_id)
+        if not review or not revision or review.get('revision') != revision or not review.get('changes'):
+            return False
+        changes = review['changes']
+        if 'authors' in changes:
+            authors = conn.execute('''SELECT l.id, a.name, a.sort FROM books_authors_link l
+                                      JOIN authors a ON a.id=l.author WHERE l.book=? ORDER BY l.id''', (book_id,)).fetchall()
+            conn.executemany('DELETE FROM books_authors_link WHERE id=? AND book=?',
+                             [(row['id'], book_id) for row in authors if row['name'] not in changes['authors']])
+            author_sort = ' & '.join(row['sort'] or row['name'] for row in authors if row['name'] in changes['authors'])
+            conn.execute('UPDATE books SET author_sort=? WHERE id=?', (author_sort, book_id))
+        if 'series' in changes:
+            name = changes['series']
+            key = series_name_key(name)
+            row = next((row for row in conn.execute('SELECT id,name FROM series ORDER BY id')
+                        if series_name_key(row['name']) == key), None)
+            series_id = row['id'] if row else conn.execute('INSERT INTO series(name,sort) VALUES (?,?)', (name,name)).lastrowid
+            conn.execute('DELETE FROM books_series_link WHERE book=?', (book_id,))
+            conn.execute('INSERT INTO books_series_link(book,series) VALUES (?,?)', (book_id,series_id))
+        if 'position' in changes:
+            conn.execute('UPDATE books SET series_index=? WHERE id=?', (int(changes['position']), book_id))
+        conn.execute("UPDATE books SET last_modified=strftime('%Y-%m-%d %H:%M:%f+00:00','now') WHERE id=?", (book_id,))
+    return True
 
 
 def _identifier_map(conn: sqlite3.Connection, type_name: str) -> Dict[int, str]:

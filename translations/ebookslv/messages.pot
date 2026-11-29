@@ -1346,3 +1346,30 @@ msgstr ""
 msgid "Projekts tiek finansēts Atveseļošanās fonda ietvaros ar Eiropas Savienības atbalstu sadarbībā ar Latvijas Investīciju un attīstības aģentūru."
 msgstr ""
 
+#: app/templates/ebookslv_books_admin.html
+msgid "Metadata differs"
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Update metadata"
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Only highlighted fields marked for update will change."
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Will update"
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Update these library fields from the EPUB? The file, price and purchases will not change."
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Could not update metadata. Reopen the details and try again."
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Metadata updated."
+msgstr ""
