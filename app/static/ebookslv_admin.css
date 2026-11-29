@@ -182,8 +182,15 @@
   table-layout: fixed;
   margin-bottom: 0;
 }
-.mz-metadata-table th:first-child {
-  width: min(25%, 170px);
+.mz-metadata-select-col {
+  width: 36px;
+}
+.mz-metadata-label-col {
+  width: min(22%, 170px);
+}
+.mz-metadata-table.table > tbody > tr > .mz-metadata-select {
+  text-align: center;
+  vertical-align: top;
 }
 .mz-metadata-table th,
 .mz-metadata-table td {
@@ -196,7 +203,10 @@
 .mz-metadata-table.table > thead > tr > th {
   border-bottom: 1px solid #d9d9d9;
 }
-.mz-metadata-difference > th {
+.mz-metadata-table.table > tbody > tr[data-review-field="authors"] > :is(th, td) {
+  border-top: 1px solid #d9d9d9;
+}
+.mz-metadata-difference > .mz-metadata-select {
   box-shadow: inset 3px 0 #e0b84a;
 }
 .mz-metadata-difference > th,
@@ -209,16 +219,13 @@
 .mz-metadata-selected > td {
   background: #f9dfa1;
 }
-.mz-metadata-table label:has([data-metadata-field]) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  margin: 0;
-  cursor: pointer;
-}
 .mz-metadata-table [data-metadata-field] {
-  margin: 0;
+  margin: 3px 0 0;
+  width: 16px;
+  height: 16px;
+}
+.mz-metadata-table [data-metadata-field]:enabled {
+  cursor: pointer;
 }
 .mz-difference-label[hidden] {
   display: none;

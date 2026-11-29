@@ -69,12 +69,13 @@ Izmantojiet šo, ja kāds ir mainījis cenu tieši Mozello.
 
 1. Atveriet [Books Sync](/admin/ebookslv/books/). Laukā **Filtrēt grāmatas** meklējiet pēc grāmatas ID, nosaukuma, autora vai apraksta. Teksta meklēšanai ievadiet vismaz četras rakstzīmes; precīzs grāmatas ID darbojas arī tad, ja tas ir īsāks. Pogas **25 / 50 / 100 / Visas** nosaka rādāmo rindu skaitu, nevis meklēšanas apjomu. Nospiediet **×**, lai notīrītu filtru.
 2. Atveriet grāmatas rindu ar bultiņu pirms ID. Salīdziniet slejas **Bibliotēkā** un **EPUB failā**. Atzīme **Metadati atšķiras** nozīmē, ka vērtības jāpārbauda, nevis to, ka EPUB vērtība noteikti ir pareiza. Vērtību, kas ir tikai bibliotēkā, neatzīmē kā atšķirību un neizdzēš.
-3. Izvēlieties darbību virs salīdzinājuma:
+3. Izvēles rūtiņu slejā atzīmējiet laukus, kuru vērtības vēlaties pārņemt. Nosaukums, apraksts, sērija un numurs sērijā vienmēr ir saraksta sākumā. Ja rūtiņa nav aktīva, lauku nevar atjaunināt. Zemāk redzamajiem tikai lasāmajiem laukiem rūtiņu nav.
+4. Izvēlieties darbību virs salīdzinājuma:
    - **Atjaunināt metadatus** pēc apstiprināšanas maina tikai atlasītos laukus. Var atlasīt nosaukumu, aprakstu, sēriju un numuru sērijā, ja EPUB failā ir derīga, atšķirīga vērtība. Autori, birkas, valoda un izdevējs šeit nav rediģējami. EPUB fails, grāmatas ID, cena, Mozello saite un pirkumi nemainās. Ja grāmata ir piesaistīta produktam, atlasītās nosaukuma vai apraksta izmaiņas nosūta arī uz Mozello apstiprinājumā norādītajā valodā. Ja veikala atjaunināšana neizdodas, bibliotēkas izmaiņas paliek spēkā. Paziņojumā norādītais produkta identifikators palīdz to atrast Mozello administrācijā.
    - **Ignorēt atšķirības** patur bibliotēkas vērtības un paslēpj atzīmi šim salīdzinājumam. Ja mainās grāmatas metadati vai EPUB fails, atšķirības var parādīties atkal.
    - **Rediģēt grāmatu** atver parasto Calibre rediģēšanas lapu. Izmantojiet to manuāliem labojumiem, piemēram, autora vārda rakstībai, vai ja EPUB failu nevar nolasīt. Lapas atvēršana neko nesaglabā.
 
-Ja poga **Atjaunināt metadatus** nav redzama, automātisku labojumu nav. Labojiet datus ar **Rediģēt grāmatu** vai izvēlieties **Ignorēt atšķirības**, ja esošās vērtības ir pareizas. Neaugšupielādējiet grāmatu atkārtoti tikai metadatu labošanai: parastā augšupielāde var izveidot jaunu ierakstu arī pēc brīdinājuma par dublikātu.
+Ja poga **Atjaunināt metadatus** nav aktīva, atzīmējiet kādu no pieejamām izvēles rūtiņām. Ja neviena rūtiņa nav aktīva, automātisku labojumu nav. Labojiet datus ar **Rediģēt grāmatu** vai izvēlieties **Ignorēt atšķirības**, ja esošās vērtības ir pareizas. Neaugšupielādējiet grāmatu atkārtoti tikai metadatu labošanai: parastā augšupielāde var izveidot jaunu ierakstu arī pēc brīdinājuma par dublikātu.
 
 ---
 

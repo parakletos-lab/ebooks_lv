@@ -355,9 +355,21 @@
     edit.className = 'btn btn-default btn-sm';
     edit.href = editBookUrl.replace(/\/0$/, `/${bookId}`);
     edit.textContent = strings.editBook;
+    const addAction = (action, label, style) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = style;
+      button.textContent = label;
+      button.disabled = true;
+      button.addEventListener('click', () => updateMetadata(bookId, entry, action));
+      actions.append(button);
+      return button;
+    };
+    const update = addAction('update', strings.updateMetadata, 'btn btn-sm mz-update-metadata');
+    const keep = addAction('keep', strings.keepMetadata, 'btn btn-default btn-sm');
+    actions.append(edit);
     if(!entry?.data?.library){
       cell.textContent = t(entry?.error || entry?.data ? 'metadataError' : 'metadataLoading');
-      actions.append(edit);
       if(entry?.message){
         const note = document.createElement('span');
         note.textContent = entry.message;
@@ -369,43 +381,35 @@
     const {library, epub, status} = entry.data;
     // Translator roles still affect new uploads. This panel only displays stored library fields.
     const changes = entry.data.changes || {};
-    const fields = Object.entries(metadataFieldLabels).sort(([a], [b]) => Number(b in changes) - Number(a in changes));
+    const fields = Object.entries(metadataFieldLabels);
     const selected = entry.selected ??= new Set();
     const show = value => escapeHtml((Array.isArray(value) ? value.join(', ') : value) || '—');
     const items = fields.map(([field, label]) => {
-      const proposed = Object.prototype.hasOwnProperty.call(entry.data.changes || {}, field);
+      const proposed = Object.prototype.hasOwnProperty.call(changes, field);
       const changed = proposed || (hasDifferences(entry.data) && entry.data.differences.includes(field));
       const name = escapeHtml(t(label));
-      const checkbox = proposed ? `<label><input type="checkbox" data-metadata-field="${field}"${selected.has(field) ? ' checked' : ''}> ${name}</label>` : name;
-      return `<tr class="${changed ? 'mz-metadata-difference' : ''}">
-        <th scope="row">${checkbox}${changed ? ` <span class="label mz-difference-label">${escapeHtml(strings.differs)}</span>` : ''}</th>
+      const checkbox = editableMetadataFields.has(field) ? `<input type="checkbox" data-metadata-field="${field}"
+        aria-label="${name}"${proposed && selected.has(field) ? ' checked' : ''}${!proposed || entry.updating ? ' disabled' : ''}>` : '';
+      return `<tr data-review-field="${field}" class="${changed ? 'mz-metadata-difference' : ''}">
+        <td class="mz-metadata-select">${checkbox}</td>
+        <th scope="row">${name}${changed ? ` <span class="label mz-difference-label">${escapeHtml(strings.differs)}</span>` : ''}</th>
         <td>${show(library[field])}</td>${epub ? `<td>${show(epub[field])}</td>` : ''}</tr>`;
     }).join('');
     const notice = status === 'ok' ? '' : `<p>${escapeHtml(t(status === 'missing' ? 'epubMissing' : 'epubUnavailable'))}</p>`;
-    cell.innerHTML = `${notice}<table class="table table-condensed mz-metadata-table"><thead><tr><th></th>
-      <th>${escapeHtml(strings.library)}</th>${epub ? `<th>${escapeHtml(strings.epub)}</th>` : ''}
+    cell.innerHTML = `${notice}<table class="table table-condensed mz-metadata-table">
+      <colgroup><col class="mz-metadata-select-col"><col class="mz-metadata-label-col"><col>${epub ? '<col>' : ''}</colgroup>
+      <thead><tr><th></th><th></th><th>${escapeHtml(strings.library)}</th>${epub ? `<th>${escapeHtml(strings.epub)}</th>` : ''}
       </tr></thead><tbody>${items}</tbody></table>`;
     const canUpdate = Boolean(Object.keys(entry.data.changes || {}).length);
     const canKeep = hasDifferences(entry.data);
     const note = document.createElement('span');
     note.textContent = entry.data.reviewed ? strings.metadataKept : entry.message || (canUpdate ? strings.updateFields : '');
-    const addAction = (action, label, style) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = style;
-      button.textContent = label;
-      button.disabled = !!entry.updating;
-      button.addEventListener('click', () => updateMetadata(bookId, entry, action));
-      actions.append(button);
-      return button;
-    };
     if(canUpdate){
-      const update = addAction('update', strings.updateMetadata, 'btn btn-sm mz-update-metadata');
       const checkboxes = [...cell.querySelectorAll('[data-metadata-field]')];
       const position = checkboxes.find(box => box.dataset.metadataField === 'position');
       const needsSeries = Object.prototype.hasOwnProperty.call(entry.data.changes, 'series');
       function refreshSelection(){
-        if(position && needsSeries){
+        if(position && needsSeries && Object.prototype.hasOwnProperty.call(changes, 'position')){
           position.disabled = entry.updating || !selected.has('series');
           position.title = position.disabled ? strings.positionRequiresSeries : '';
           if(position.disabled && !entry.updating){
@@ -419,7 +423,6 @@
         update.disabled = entry.updating || !selected.size;
       }
       for(const checkbox of checkboxes){
-        checkbox.disabled = !!entry.updating;
         checkbox.addEventListener('change', () => {
           const field = checkbox.dataset.metadataField;
           if(checkbox.checked) selected.add(field);
@@ -429,8 +432,7 @@
       }
       refreshSelection();
     }
-    if(canKeep) addAction('keep', strings.keepMetadata, 'btn btn-default btn-sm');
-    actions.append(edit);
+    keep.disabled = !!entry.updating || !canKeep;
     if(note.textContent) actions.append(note);
     cell.prepend(actions);
     return row;
@@ -440,6 +442,8 @@
     title: 'fieldTitle', description: 'fieldDescription', series: 'fieldSeries', position: 'fieldPosition',
     authors: 'fieldAuthors', language: 'fieldLanguage', publisher: 'fieldPublisher', tags: 'fieldTags'
   };
+
+  const editableMetadataFields = new Set(['title', 'description', 'series', 'position']);
 
   function fieldNames(fields){
     return fields.map(field => t(metadataFieldLabels[field])).join(', ');
