@@ -84,6 +84,10 @@ COPY app ./app
 COPY translations ./translations
 COPY docs ./docs
 
+# Local checkouts can have owner-only modes. The runtime user must be able to
+# traverse and read the shipped code, translations, and documentation.
+RUN chmod -R a+rX /app/calibre-web /app/entrypoint /app/app /app/translations /app/docs
+
 # Overlay Calibre-Web gettext catalogs from our translations bundle.
 # This keeps the git submodule untouched while ensuring the running app sees overrides.
 RUN set -eu; \
