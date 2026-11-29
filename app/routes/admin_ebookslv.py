@@ -402,6 +402,28 @@ def api_books_data():
     return jsonify({"rows": rows, "source": "calibre"})
 
 
+@bp.get("/books/api/metadata_search")
+def api_books_metadata_search():
+    auth = _require_admin_json()
+    if auth is not True:
+        return auth
+    query = request.args.get('q', '')[:128]
+    return jsonify({'book_ids': books_sync.search_metadata_ids(query)})
+
+
+@bp.get("/books/api/<int:book_id>/metadata")
+def api_book_metadata_review(book_id: int):
+    auth = _require_admin_json()
+    if auth is not True:
+        return auth
+    result = books_sync.review_book_metadata(book_id)
+    if result is None:
+        return _json_error('book_missing', 404)
+    response = jsonify(result)
+    response.cache_control.no_store = True
+    return response
+
+
 _PRODUCT_CACHE = {"loaded": False, "products": []}
 
 

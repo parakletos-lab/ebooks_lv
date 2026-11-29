@@ -1,18 +1,40 @@
 """Calibre-Web override hooks (runtime monkey patches)."""
 from __future__ import annotations
 
+from functools import wraps
 from typing import Any, Callable
+from xml.etree import ElementTree as ET
+from zipfile import BadZipFile
+from zlib import error as ZlibError
 
 import os
 
-from flask import g
-from sqlalchemy import and_, false
+from flask import abort, g, has_request_context, request
+from sqlalchemy import and_, false, func
 
 from app.routes.overrides.catalog_access import CatalogScope
-from app.services.catalog_access import UserCatalogState
+from app.services.catalog_access import UserCatalogState, build_catalog_state
+from app.utils.epub_metadata import import_fields, read_epub_metadata, series_name_key
 from app.utils.logging import get_logger
 
 LOG = get_logger("calibre_overrides")
+
+
+def _opds_allowed_book_ids() -> set[int] | None:
+	# The OPDS view's decorator sets this after the web catalog hook runs.
+	# A browser session is not an OPDS identity.
+	principal = g.get("flask_httpauth_user")
+	if not isinstance(getattr(principal, "id", None), int):
+		return set()
+	guest = principal.is_anonymous
+	if not guest and principal.role_admin():
+		return None  # Admins keep the upstream filters only.
+	state = build_catalog_state(
+		calibre_user_id=None if guest else principal.id,
+		email=None if guest else principal.email,
+		is_admin=False,
+	)
+	return state.free_book_ids if guest else state.free_book_ids | state.purchased_book_ids
 
 
 def _patch_common_filters() -> None:
@@ -35,6 +57,13 @@ def _patch_common_filters() -> None:
 
 	def _patched(self, allow_show_archived: bool = False, return_all_languages: bool = False):  # type: ignore[override]
 		base_clause = original(self, allow_show_archived, return_all_languages)
+		if has_request_context() and request.blueprint == "opds":
+			if "opds_allowed_book_ids" not in g:
+				g.opds_allowed_book_ids = _opds_allowed_book_ids()
+			allowed = g.opds_allowed_book_ids
+			if allowed is None:
+				return base_clause
+			return and_(base_clause, Books.id.in_(sorted(allowed)) if allowed else false())
 		try:
 			scope = getattr(g, "catalog_scope", CatalogScope.ALL)
 			state = getattr(g, "catalog_state", None)
@@ -59,6 +88,45 @@ def _patch_common_filters() -> None:
 	CalibreDB.common_filters = _patched  # type: ignore[assignment]
 	setattr(CalibreDB, "_users_books_common_filters", True)
 	LOG.debug("Patched CalibreDB.common_filters for purchased scope filtering")
+
+
+def _patch_opds_hot_feed(app: Any) -> None:
+	if "opds.feed_hot" not in app.view_functions:
+		return
+
+	from cps import opds as cw_opds  # type: ignore
+	from cps.usermanagement import requires_basic_auth_if_no_ano  # type: ignore
+
+	@requires_basic_auth_if_no_ano
+	def feed_hot():
+		if not cw_opds.auth.current_user().check_visibility(cw_opds.constants.SIDEBAR_HOT):
+			abort(404)
+		try:
+			offset = max(0, int(request.args.get("offset", 0)))
+		except ValueError:
+			abort(400)
+		page_size = int(cw_opds.config.config_books_per_page)
+		page = offset // page_size
+		offset = page * page_size
+		downloads = cw_opds.ub.Downloads
+		calibre = cw_opds.calibre_db
+		# The library connection also attaches the settings database with download history.
+		ranked = calibre.session.query(downloads.book_id, func.count().label("download_count")).group_by(
+			downloads.book_id
+		).subquery()
+		books = cw_opds.db.Books
+		# An invisible book is not a deleted book. Filter ranks before slicing the page.
+		entries = (
+			calibre.generate_linked_query(cw_opds.config.config_read_column, books)
+			.join(ranked, ranked.c.book_id == books.id)
+			.filter(calibre.common_filters())
+			.order_by(ranked.c.download_count.desc(), books.id)
+			.offset(offset).limit(page_size + 1).all()
+		)
+		pagination = cw_opds.Pagination(page + 1, page_size, offset + len(entries))
+		return cw_opds.render_xml_template("feed.xml", entries=entries[:page_size], pagination=pagination)
+
+	app.view_functions["opds.feed_hot"] = feed_hot
 
 
 def _patch_read_book_access(app: Any) -> None:
@@ -244,10 +312,61 @@ def _patch_stats_public_access(app: Any) -> None:
 	setattr(app, "_ebookslv_stats_public_patched", True)
 
 
+def _patch_new_epub_upload(app: Any) -> None:
+	if "edit-book.upload" not in app.view_functions:
+		return
+	from cps import editbooks  # type: ignore
+	from cps.helper import split_authors  # type: ignore
+
+	# Only the new-book branch calls this step, before authors and paths are saved.
+	original = editbooks.create_book_on_upload
+	if getattr(original, "_ebookslv_epub_metadata", False):
+		return
+
+	@wraps(original)
+	def import_epub(modify_date, meta):
+		# The pinned EPUB parser supplies a series index (default 1); the uploader's
+		# fallback has an empty one. Do not retry metadata extraction after fallback.
+		if meta.extension.lower() != ".epub" or not meta.series_id:
+			return original(modify_date, meta)
+		try:
+			creators, series = import_fields(read_epub_metadata(meta.file_path), meta.series)
+		except (BadZipFile, ET.ParseError, LookupError, OSError, RuntimeError, ValueError, ZlibError):
+			LOG.warning("Could not refine EPUB metadata; preserving upload metadata")
+			return original(modify_date, meta)
+		if creators is not None:
+			authors = [author for author in split_authors(creators) if author]
+			if authors:
+				meta = meta._replace(author=" & ".join(authors))
+		if series is None:
+			return original(modify_date, meta)
+
+		name, position = series
+		result = original(modify_date, meta._replace(series_id=position))
+		# Use a matching key without renaming any shared row. The first stored
+		# series keeps its spelling and spacing.
+		table = editbooks.db.Series
+		session = editbooks.calibre_db.session
+		# Calibre's SQL lower() strips accents and cannot match whitespace variants.
+		candidates = session.query(table).order_by(table.id).yield_per(128)
+		key = series_name_key(name)
+		row = next((candidate for candidate in candidates if series_name_key(candidate.name) == key), None)
+		if row is None:
+			row = table(name, name)
+			session.add(row)
+		result[0].series.append(row)
+		return result
+
+	setattr(import_epub, "_ebookslv_epub_metadata", True)
+	editbooks.create_book_on_upload = import_epub
+
+
 def register_calibre_overrides(app: Any) -> None:  # pragma: no cover - glue code
 	if getattr(app, "_users_books_calibre_overrides", False):  # type: ignore[attr-defined]
 		return
 	_patch_common_filters()
+	_patch_opds_hot_feed(app)
+	_patch_new_epub_upload(app)
 	_patch_read_book_access(app)
 	_patch_serve_book_access(app)
 	_patch_default_cover_fallback()

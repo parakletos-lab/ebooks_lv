@@ -49,6 +49,82 @@
   overflow: auto;
   border-radius: 4px;
 }
+.mz-book-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.mz-filter-field {
+  flex: 1 1 250px;
+  max-width: 440px;
+  min-width: 0;
+}
+/* The shared theme marks its default button colors as important. */
+#mz-row-limit > .btn[aria-pressed="true"] {
+  background: #0f6958 !important;
+  border-color: #0f6958 !important;
+  color: #fff !important;
+  font-weight: 700;
+}
+#mz-visible-count {
+  align-self: flex-end;
+  line-height: 30px;
+}
+#mz-books-table {
+  table-layout: fixed;
+}
+#mz-books-table > thead > tr > th,
+#mz-books-table > tbody > tr > td {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.mz-expand-col {
+  width: 40px;
+  text-align: center;
+}
+.mz-expand-col > .btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.mz-id-col { width: 75px; }
+.mz-price-col { width: 80px; }
+.mz-sync-col { width: 170px; }
+.mz-delete-col { width: 70px; }
+@media (max-width: 900px) {
+  .mz-id-col { width: 60px; }
+  .mz-price-col { width: 65px; }
+  .mz-sync-col { width: 134px; }
+  .mz-delete-col { width: 58px; }
+}
+#mz-books-table > tbody > .mz-metadata-row > td {
+  padding: 12px 16px;
+  background: #fff;
+}
+.mz-metadata-table {
+  table-layout: fixed;
+  margin-bottom: 0;
+}
+.mz-metadata-table th:first-child {
+  width: min(25%, 170px);
+}
+.mz-metadata-table th,
+.mz-metadata-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mz-metadata-difference > th,
+.mz-metadata-difference > td {
+  background: #fff6d8;
+  font-weight: 600;
+}
+.mz-difference-label {
+  background: #f9dfa1;
+  color: #4b3411;
+  font-size: 11px;
+}
 .mz-toolbar {
   margin-bottom: 12px;
   display: flex;

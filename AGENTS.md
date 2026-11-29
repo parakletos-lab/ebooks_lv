@@ -1,50 +1,34 @@
-## Agent Quick Rules
+# ebooks.lv
 
-0. Go straight to implementation and do not ask questions unless instructed. I want all changes to be tested (in browser by using Playwright MCP in case of UI changes) and working.
-1. Never touch core "/calibre-web" without approval.
-2. Use service layer.
-3. Invalidate cache after every mutation.
-4. Use config accessors (not raw os.environ in logic).
-5. Don’t fabricate IDs; allow‑list is authoritative.
-6. Only widen (fail open) under documented skip conditions.
-7. Keep this file updated if new env vars or services are added.
-8. Before tests rebuild docker container.
-9. For tests prefer chrome-devtools MCP (DOM snapshot + key selectors + network).
+## Working in the repository
 
-10. Use `app.config.*` accessors for environment derived settings (avoid raw os.getenv in business logic).
-11. Navigation link injection lives in `app.routes.overrides.nav_injection`.
-12. Logging must go through `app.utils.logging.get_logger`.
-13. Repositories/services must not import from any retired namespace.
-14. If adding a new env var, document it here and implement accessor in `app.config`.
-    - `APP_TITLE` sets the Calibre-Web UI title applied via the ebooks.lv admin "Set default settings" action.
-    - `EBOOKSLV_DOMAIN` is required only when using the HTTPS Caddy overlay (compose.droplet.caddy.yml) so Caddy can request and renew HTTPS certificates for the public hostname.
-    - `EBOOKSLV_BOOTSTRAP_ADMIN_PASSWORD` when set enables dev-only startup bootstrap to force-set the Calibre admin password.
-    - `EBOOKSLV_ADMIN_EMAIL` email of the admin account to target for password bootstrap (default: admin@example.org).
-    - `EBOOKSLV_ADMIN_PASSWORD` password to set during bootstrap (default: AdminTest123!).
+- Implement and verify the requested change directly. Changes under `calibre-web/` require explicit approval.
+- Keep application logic in `app/`. Use services for mutations and invalidate the affected caches after each mutation. Use `app.config` for environment settings and `app.utils.logging.get_logger` for logging. Repositories and services must avoid retired namespaces.
+- Resolve IDs from the authoritative allow-list or data source for the operation. The non-admin purchased catalog uses Mozello orders. Only widen access under documented skip conditions.
+- Put Calibre-Web overrides in `app/routes/overrides/`. Navigation injection belongs in `app.routes.overrides.nav_injection`. Catalog cards, book details, and the reader have non-admin overrides.
+- Update this file when adding an application environment variable or service. Give new application environment variables accessors in `app.config`.
 
-15. After adding or editing any admin UI page (templates/routes): rebuild container (`docker compose up -d --build calibre-web-server`) and verify page source has its hidden CSRF `<input>` before testing API actions (prevents stale template/CSRF misses).
+## QA
 
-16. Field design additions:
-    - `mz_price` custom float column is auto-created at startup if missing by `entrypoint/seed_library.py` (idempotent).
-    - `mz_handle` stored as Calibre identifier `type='mz'` (no schema env var required).
+- Use the [QA skill](.agents/skills/qa/SKILL.md) for local Docker, database fixtures, browser E2E, and release checks. Rebuild the QA image before testing. The [QA guide](.agents/skills/qa/references/qa/README.md) has commands, credentials, and reset instructions.
+- People and agents share one local QA stack. Run test scenarios sequentially and finish the current scenario before restarting, resetting, or changing its data.
+- For UI changes, add or update a scenario under [QA E2E](.agents/skills/qa/references/qa/e2e/) and run it in a browser with Playwright MCP. Use Chrome DevTools MCP for focused DOM and network inspection when available. For admin template or route changes, verify the rendered hidden CSRF field after rebuilding and before testing mutations.
+- If a standalone QA Python script starts Calibre-Web background threads, use `os._exit(code)` once writes and output are flushed. Preserve the failure exit code.
 
-17. For Mozello Store API (products/orders/webhooks) implementation details, consult `.github/instructions/mozello_store_api.md` (single source; do not duplicate large doc excerpts in code or comments).
+## Mozello, books, and email
 
-18. Throttle Mozello Store API calls: maximum 1 request per second (enforced in mozello_service). Serialize all product operations.
+- Use the [Mozello Store API reference](docs/development/instructions/mozello_store_api.md) for products, orders, and webhooks. Keep the one-request-per-second limit in `mozello_service` and serialize product operations.
+- `entrypoint/seed_library.py` creates the `mz_price` float column at startup. Store `mz_handle` as a Calibre identifier of type `mz`. The route `/mozello/books/<book_id>` opens the matching shop listing.
+- Manage `email_templates` through `app.services.email_templates_service` or the admin UI at `/admin/ebookslv/email-templates`. See the [email template reference](docs/development/instructions/email_templates.md) for tokens and persistence.
 
-19. "/mozello/books/<book_id>" route will navigate to Mozello Web Shop product page to purchase or view.
-20. For non admin users we have injected overrides: Book card in all catalogs; Book details page; Book reader;
-21. For "/calibre-web" pages overrides refer to "app/routes/overrides/\*"
-22. Email template content lives in the `email_templates` table (users_books DB) managed only via `app.services.email_templates_service` and the `/admin/ebookslv/email-templates` UI; do not bypass the service or write raw SQL. Token lists per template and persistence details live in `.github/instructions/email_templates.md`.
-23. When adding UI strings, update `translations/ebookslv/messages.pot` and all locale PO files.
-    - For Calibre-Web UI translation overrides (under `translations/calibre-web/...`), compile `.po → .mo` (into `translations/`) before rebuild: `bash scripts/compile_calibreweb_translations.sh`.
-24. For local UI checks use Playwright MCP against http://localhost:8083 (admin@example.org / AdminTest123!).
-25. After adding/modifying UI add e2e test to ".github/qa" folder; quick-run local QA via `bash .github/qa/scripts/run_all.sh`. All UI e2e tests should be done in browser. Use Playwright MCP for in browser e2e testing.
-26. Use "os.\_exit(0)" at the end of testing python scripts to exit after or they will hang indefinitely.
-27. When changing non-tech docs in "docs/operator" update "...\_lv.md" files as well.
-28. If `doctl account get` or `doctl registry login` returns `401 Unable to authenticate you`, treat the saved DigitalOcean token as invalid or expired even if `doctl auth list` still shows a context. Renew with `doctl auth init --context ebookslv`, verify with `doctl account get` and `doctl registry get ebookslv-registry`, then retry publish/login.
-29. For `scripts/publish_docr.sh`, you can bypass broken saved `doctl` contexts by exporting `DOCTL_ACCESS_TOKEN` (or `DIGITALOCEAN_ACCESS_TOKEN`) for that shell session; the script will pass it directly to `doctl` for auth, registry tag listing, prune, and GC commands.
+## Translations and operator docs
 
----
+- Update `translations/ebookslv/messages.pot` and all locale PO files when adding UI strings. For Calibre-Web overrides under `translations/calibre-web/`, run `bash scripts/compile_calibreweb_translations.sh` before rebuilding.
+- Update the corresponding Latvian `*_lv.md` when editing non-technical docs in `docs/operator/`.
 
-Add more rules if needed
+## Runtime and publishing
+
+- `APP_TITLE` sets the title applied by the admin "Set default settings" action.
+- `EBOOKSLV_DOMAIN` is required for TLS with `compose.droplet.caddy-https.yml`.
+- `EBOOKSLV_BOOTSTRAP_ADMIN_PASSWORD` enables the local development password bootstrap. `EBOOKSLV_ADMIN_EMAIL` and `EBOOKSLV_ADMIN_PASSWORD` select the account and password. See `compose.dev.yml` for defaults.
+- A 401 from `doctl account get` or `doctl registry login` means the saved token must be renewed. Run `doctl auth init --context ebookslv`, then verify with `doctl account get` and `doctl registry get ebookslv-registry`. `scripts/publish_docr.sh` also accepts `DOCTL_ACCESS_TOKEN` or `DIGITALOCEAN_ACCESS_TOKEN` for the current shell.

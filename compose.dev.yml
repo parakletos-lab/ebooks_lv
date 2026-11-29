@@ -7,7 +7,7 @@ services:
       dockerfile: Dockerfile
     # Override prod port mapping: expose 8083 -> 8083 locally instead of 80 -> 8083
     ports:
-      - "8083:8083"
+      - "127.0.0.1:8083:8083"
     environment:
       CALIBRE_WEB_DEBUG: "1"
       CALIBRE_DBPATH: /app/config
@@ -19,7 +19,6 @@ services:
       - ./config:/app/config
       - ./library:/app/library
       - ./entrypoint:/app/entrypoint
-      - ./.github:/app/.github
       # Optionally mount source for rapid iteration (commented to avoid accidental prod usage)
       # - ./app:/app/app:ro
     healthcheck:

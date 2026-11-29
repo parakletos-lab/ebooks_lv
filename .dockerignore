@@ -10,6 +10,9 @@
 .gitconfig
 # If you later add GitHub workflows:
 .github/
+.agents/
+docs/archive/
+docs/development/instructions/
 
 # --- Python artifacts ---
 **/__pycache__/

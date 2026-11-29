@@ -1252,6 +1252,88 @@ msgstr ""
 msgid "LIAA project notice"
 msgstr ""
 
+#: app/templates/ebookslv_books_admin.html
+msgid "Filter books"
+msgstr ""
+
+msgid "Rows to show"
+msgstr ""
+
+msgid "All"
+msgstr ""
+
+#, python-format
+msgid "Showing %(shown)s of %(total)s"
+msgstr ""
+
+msgid "Book ID, title, author or description"
+msgstr ""
+
+msgid "Book metadata"
+msgstr ""
+
+msgid "Searching books…"
+msgstr ""
+
+msgid "No books match the filter."
+msgstr ""
+
+msgid "Metadata search failed."
+msgstr ""
+
+msgid "Reading EPUB metadata…"
+msgstr ""
+
+msgid "Could not load book metadata."
+msgstr ""
+
+msgid "No EPUB is stored for this book."
+msgstr ""
+
+msgid "The stored EPUB could not be read."
+msgstr ""
+
+msgid "In the library"
+msgstr ""
+
+msgid "In the EPUB"
+msgstr ""
+
+msgid "Differs"
+msgstr ""
+
+msgid "Authors"
+msgstr ""
+
+msgid "Translators"
+msgstr ""
+
+msgid "Series"
+msgstr ""
+
+msgid "Series position"
+msgstr ""
+
+msgid "Language"
+msgstr ""
+
+msgid "Publisher"
+msgstr ""
+
+msgid "Tags"
+msgstr ""
+
+msgid "Description"
+msgstr ""
+
+#: app/routes/overrides/nav_injection.py:216
+msgid "Use as an app"
+msgstr ""
+
+#: app/routes/overrides/nav_injection.py:219
+msgid "Opens in a new tab"
+msgstr ""
+
 #: app/routes/overrides/nav_injection.py:280
 msgid "LIAA and EU support logos"
 msgstr ""

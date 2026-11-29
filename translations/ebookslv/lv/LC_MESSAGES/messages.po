@@ -1259,6 +1259,88 @@ msgstr "Vēlmju saraksts"
 msgid "LIAA project notice"
 msgstr "LIAA projekta paziņojums"
 
+#: app/templates/ebookslv_books_admin.html
+msgid "Filter books"
+msgstr "Filtrēt grāmatas"
+
+msgid "Rows to show"
+msgstr "Rādāmo rindu skaits"
+
+msgid "All"
+msgstr "Visas"
+
+#, python-format
+msgid "Showing %(shown)s of %(total)s"
+msgstr "Rāda %(shown)s no %(total)s"
+
+msgid "Book ID, title, author or description"
+msgstr "Grāmatas ID, nosaukums, autors vai apraksts"
+
+msgid "Book metadata"
+msgstr "Grāmatas metadati"
+
+msgid "Searching books…"
+msgstr "Meklē grāmatas…"
+
+msgid "No books match the filter."
+msgstr "Filtram neatbilst neviena grāmata."
+
+msgid "Metadata search failed."
+msgstr "Neizdevās meklēt metadatos."
+
+msgid "Reading EPUB metadata…"
+msgstr "Lasa EPUB metadatus…"
+
+msgid "Could not load book metadata."
+msgstr "Neizdevās ielādēt grāmatas metadatus."
+
+msgid "No EPUB is stored for this book."
+msgstr "Šai grāmatai nav saglabāts EPUB fails."
+
+msgid "The stored EPUB could not be read."
+msgstr "Neizdevās nolasīt saglabāto EPUB failu."
+
+msgid "In the library"
+msgstr "Bibliotēkā"
+
+msgid "In the EPUB"
+msgstr "EPUB failā"
+
+msgid "Differs"
+msgstr "Atšķiras"
+
+msgid "Authors"
+msgstr "Autori"
+
+msgid "Translators"
+msgstr "Tulkotāji"
+
+msgid "Series"
+msgstr "Sērija"
+
+msgid "Series position"
+msgstr "Numurs sērijā"
+
+msgid "Language"
+msgstr "Valoda"
+
+msgid "Publisher"
+msgstr "Izdevējs"
+
+msgid "Tags"
+msgstr "Birkas"
+
+msgid "Description"
+msgstr "Apraksts"
+
+#: app/routes/overrides/nav_injection.py:216
+msgid "Use as an app"
+msgstr "Lieto kā lietotni"
+
+#: app/routes/overrides/nav_injection.py:219
+msgid "Opens in a new tab"
+msgstr "Atveras jaunā cilnē"
+
 #: app/routes/overrides/nav_injection.py:280
 msgid "LIAA and EU support logos"
 msgstr "LIAA un ES atbalsta logo"

@@ -139,7 +139,7 @@ docker compose up -d --build calibre-web-server
 2. Run QA:
 
 ```bash
-bash .github/qa/scripts/run_all.sh
+bash .agents/skills/qa/references/qa/scripts/run_all.sh
 ```
 
 3. Manual smoke (browser):

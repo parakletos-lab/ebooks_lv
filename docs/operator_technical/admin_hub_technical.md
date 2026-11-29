@@ -46,7 +46,7 @@ What it does:
 
 Related docs (deeper):
 - docs/mozello_purchase_login_flow.md
-- .github/instructions/mozello_store_api.md
+- docs/development/instructions/mozello_store_api.md
 
 ### 2.3 Books card
 - URL: `/admin/ebookslv/books/`
@@ -69,7 +69,7 @@ What it does:
 - Admin UI for managing email template records stored in the users_books DB (token allow-lists and persistence rules are managed via the service layer).
 
 Related docs (deeper):
-- .github/instructions/email_templates.md
+- docs/development/instructions/email_templates.md
 
 ---
 

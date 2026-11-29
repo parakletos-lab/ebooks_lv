@@ -26,7 +26,7 @@ All tokens are encrypted with Fernet derived from Calibre-Web’s `SECRET_KEY`. 
 
 - The “Book purchase” and “Password reset” templates live in `users_books.email_templates` and are edited via `/admin/ebookslv/email-templates`.
 - Each language stores both a subject and HTML body. Subjects must be plain text, one line, and are required for translation parity.
-- Tokens available to editors: see `.github/instructions/email_templates.md` for the definitive list. (Keep that file updated when introducing new tokens.)
+- Tokens available to editors: see `docs/development/instructions/email_templates.md` for the definitive list. (Keep that file updated when introducing new tokens.)
 
 ## 4. Operator playbook
 
@@ -76,7 +76,7 @@ All tokens are encrypted with Fernet derived from Calibre-Web’s `SECRET_KEY`. 
 
 ## 5. Contributor reminders
 
-- Keep `.github/instructions/features/mozello_purchase_workflow/index.md` up to date when completing tasks. Move the current task row to **Completed** only after the code, docs, and tests land on the branch.
+- Keep `docs/development/instructions/features/mozello_purchase_workflow/index.md` up to date when completing tasks. Move the current task row to **Completed** only after the code, docs, and tests land on the branch.
 - Whenever a new environment variable or service is introduced, document it in `AGENTS.md` and add accessors in `app.config`.
 - Run the targeted pytest modules (`tests/routes/test_login_override.py`, `tests/services/test_password_reset_service.py`, `tests/services/test_email_delivery.py`) plus any new suites touching these flows before requesting review.
 

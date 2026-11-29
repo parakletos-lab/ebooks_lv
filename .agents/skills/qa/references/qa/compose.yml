@@ -1,0 +1,60 @@
+services:
+  qa-base:
+    profiles: [build]
+    image: ebookslv-qa-base:local
+    build:
+      context: .
+
+  calibre-web:
+    image: ebookslv-qa:local
+    build:
+      context: .
+      additional_contexts:
+        release: service:qa-base
+      dockerfile_inline: |
+        FROM release
+        USER root
+        RUN chmod -R a+rX /app/calibre-web /app/entrypoint /app/app /app/translations /app/docs
+        USER appuser
+    env_file: .agents/skills/qa/references/qa/credentials.env
+    environment:
+      CALIBRE_DBPATH: /app/config
+      CALIBRE_LIBRARY_PATH: /app/library
+      COOKIE_PREFIX: ebookslv_qa_
+      APP_TITLE: e-books.lv
+      TZ: Europe/Riga
+      QA_BASE_URL: http://127.0.0.1:${QA_PORT:-8083}
+      MOZELLO_API_BASE: http://mozello-mock:9090/v1
+    command: ["gunicorn", "-b", "0.0.0.0:8083", "--pythonpath", "/app/.agents/skills/qa/references/qa/scripts", "qa_app:application", "--workers", "1", "--timeout", "90"]
+    ports:
+      - "127.0.0.1:${QA_PORT:-8083}:8083"
+    volumes:
+      - config:/app/config
+      - library:/app/library
+      - ./.agents/skills/qa/references/qa:/app/.agents/skills/qa/references/qa:ro
+    depends_on:
+      mozello-mock:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/healthz"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  mozello-mock:
+    image: python:3.11-slim
+    working_dir: /mock
+    command: ["python", "-u", "/mock/server.py"]
+    volumes:
+      - ./.agents/skills/qa/references/qa/mozello_mock:/mock:ro
+    ports:
+      - "127.0.0.1:${QA_MOCK_PORT:-9090}:9090"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9090), 3).close()"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  config:
+  library:

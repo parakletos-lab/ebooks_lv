@@ -147,6 +147,6 @@ Actions:
 ## 6) Mozello API reference
 
 Engineering notes live here:
-- [ .github/instructions/mozello_store_api.md ](.github/instructions/mozello_store_api.md)
+- [ docs/development/instructions/mozello_store_api.md ](docs/development/instructions/mozello_store_api.md)
 
 (Keep that file as the single authoritative internal summary; don’t duplicate large excerpts elsewhere.)

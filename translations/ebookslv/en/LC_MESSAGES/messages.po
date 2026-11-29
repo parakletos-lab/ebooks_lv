@@ -1259,6 +1259,88 @@ msgstr "Wishlist"
 msgid "LIAA project notice"
 msgstr "LIAA project notice"
 
+#: app/templates/ebookslv_books_admin.html
+msgid "Filter books"
+msgstr "Filter books"
+
+msgid "Rows to show"
+msgstr "Rows to show"
+
+msgid "All"
+msgstr "All"
+
+#, python-format
+msgid "Showing %(shown)s of %(total)s"
+msgstr "Showing %(shown)s of %(total)s"
+
+msgid "Book ID, title, author or description"
+msgstr "Book ID, title, author or description"
+
+msgid "Book metadata"
+msgstr "Book metadata"
+
+msgid "Searching books…"
+msgstr "Searching books…"
+
+msgid "No books match the filter."
+msgstr "No books match the filter."
+
+msgid "Metadata search failed."
+msgstr "Metadata search failed."
+
+msgid "Reading EPUB metadata…"
+msgstr "Reading EPUB metadata…"
+
+msgid "Could not load book metadata."
+msgstr "Could not load book metadata."
+
+msgid "No EPUB is stored for this book."
+msgstr "No EPUB is stored for this book."
+
+msgid "The stored EPUB could not be read."
+msgstr "The stored EPUB could not be read."
+
+msgid "In the library"
+msgstr "In the library"
+
+msgid "In the EPUB"
+msgstr "In the EPUB"
+
+msgid "Differs"
+msgstr "Differs"
+
+msgid "Authors"
+msgstr "Authors"
+
+msgid "Translators"
+msgstr "Translators"
+
+msgid "Series"
+msgstr "Series"
+
+msgid "Series position"
+msgstr "Series position"
+
+msgid "Language"
+msgstr "Language"
+
+msgid "Publisher"
+msgstr "Publisher"
+
+msgid "Tags"
+msgstr "Tags"
+
+msgid "Description"
+msgstr "Description"
+
+#: app/routes/overrides/nav_injection.py:216
+msgid "Use as an app"
+msgstr "Use as an app"
+
+#: app/routes/overrides/nav_injection.py:219
+msgid "Opens in a new tab"
+msgstr "Opens in a new tab"
+
 #: app/routes/overrides/nav_injection.py:280
 msgid "LIAA and EU support logos"
 msgstr "LIAA and EU support logos"

@@ -32,3 +32,5 @@ ENV/
 
 # Local DB / runtime artifacts
 .users_books_schema.lock
+# Local QA captures
+/.agents/skills/qa/references/qa/artifacts/

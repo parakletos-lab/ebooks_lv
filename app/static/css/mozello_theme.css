@@ -80,6 +80,41 @@ body {
   margin-bottom: 4px;
 }
 
+#use-as-app-guide {
+  display: block;
+  overflow: hidden;
+  min-height: 44px;
+  padding: 12px 8px;
+  color: var(--eblv-brand);
+  text-decoration: underline;
+}
+
+@media (min-width: 768px) {
+  .use-as-app-guide-wrap {
+    float: left;
+  }
+
+  #use-as-app-guide {
+    white-space: nowrap;
+  }
+}
+
+#use-as-app-guide:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+@media (max-width: 767px) {
+  .blur .navbar.navbar-default.navbar-static-top,
+  .blur .navbar.navbar-default.navbar-static-top > .container-fluid {
+    height: auto;
+  }
+
+  .blur .use-as-app-guide-wrap {
+    clear: both;
+  }
+}
+
 .navbar.navbar-default .navbar-toggle {
   border-radius: 0;
 }

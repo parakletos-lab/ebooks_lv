@@ -88,7 +88,7 @@ docker buildx build --platform linux/amd64,linux/arm64 \
 
 ## Additional Documentation & Ops
 
-- Droplet / VPS migration guide: `.github/instructions/migrate-to-droplet.md`
+- Droplet / VPS migration guide: `docs/development/instructions/migrate-to-droplet.md`
 - Health endpoint: `GET /healthz` (lightweight; used by compose healthchecks)
 - Dev override: `compose.dev.yml` (layer with `-f` flag)
 - Droplet override example: `compose.droplet.yml`
@@ -145,39 +145,22 @@ Notes:
 
 `entrypoint/entrypoint_mainwrap.py` performs a minimal wrapper around upstream startup:
 1. Ensures the working directory and PYTHONPATH include upstream & `app/`.
-2. (Optional) Runs seeding if `RUN_SEED=1` (establishes core settings rows / keys).
+2. Ensures the Mozello price column exists in the Calibre library.
 3. Invokes upstream Calibre-Web creation logic.
 4. Imports and registers internal `app.` routes/services (import side‑effects only; no dynamic enumeration).
 
 ---
 
-## Quick Start (Docker Compose)
+## Local development and QA
 
-Prerequisites: Docker + Docker Compose plugin.
+Start Docker, then run these commands from the repository root.
 
-1. Initialize the submodule (first clone only):
-   ```
-   git submodule update --init --recursive
-   ```
-
-2. Build and start:
-   ```
-   docker compose build
-   docker compose up -d
-   ```
-
-3. Access the app:
-   - Calibre-Web (default): http://localhost:8083
-
-4. View logs:
-   ```
-   docker compose logs -f
-   ```
-
-Stop services:
+```bash
+git submodule update --init --recursive
+bash .agents/skills/qa/references/qa/scripts/run_all.sh
 ```
-docker compose down
-```
+
+Open <http://127.0.0.1:8083>. The QA project prepares its own databases and sample books. See the [QA guide](.agents/skills/qa/references/qa/README.md) for test accounts, Docker logs, and database inspection and reset commands.
 
 ---
 
@@ -189,61 +172,9 @@ docker compose down
 
 ---
 
-## Pre-Seeding the Settings Database
+## Settings database
 
-Why pre-seed?
-- Deterministic startup (no AttributeError during early `create_app()` phases)
-- Ensures encryption key `.key`, `app.db` (settings) exist
-- Idempotent: safe to re-run any time
-
-What it does:
-1. Creates (or confirms) the config directory (`CALIBRE_DBPATH` or default).
-2. Generates the Calibre-Web encryption key if missing.
-3. Creates `app.db` and inserts the default settings row if absent.
-4. Ensures Flask session key row exists.
-
-Usage (with Docker Compose):
-```
-# 1. Make sure submodule is initialized
-git submodule update --init --recursive
-
-# 2. (Optional) create host directories with correct permissions
-mkdir -p config var/data
-
-# 3. Run the seeding script in a one-off container
-docker compose run --rm calibre-web-server python entrypoint/seed_settings.py
-```
-
-Example output (truncated):
-```
-[SEED] Calibre-Web pre-seed summary:
-{
-  "calibre": {
-    "config_dir": "/app/config",
-    "settings_path": "/app/config/app.db",
-    "settings_row_present": true,
-    "encryption_key_present": true
-  }
-}
-[SEED] Done.
-```
-
-Then start normally:
-```
-docker compose up -d
-```
-
-One-liner (seed + start):
-```
-docker compose run --rm calibre-web-server python entrypoint/seed_settings.py && \
-docker compose up -d
-```
-
-Environment variables that affect seeding:
-- `CALIBRE_DBPATH` (config directory; also where `app.db` and `.key` live)
-
-Recovery / Re-seed:
-If you delete `config/` contents, just re-run the seed script; existing data (if stored elsewhere) is untouched unless you remove it.
+Calibre-Web initializes its settings database on first startup. The QA runner configures this database and seeds the sample library in isolated volumes. See [local QA](.agents/skills/qa/references/qa/README.md) for reset and inspection commands.
 
 ---
 
@@ -314,40 +245,13 @@ Add new models/services/routes directly under the `app/` package following exist
 | Debug mode | Set `CALIBRE_WEB_DEBUG=1` |
 | Fast dev rebuild | `scripts/dev_rebuild.sh --logs` |
 
-With volumes mounted, code changes are reflected immediately—Flask auto-reload only when debug is enabled.
+With volumes mounted, code changes are reflected immediately-Flask auto-reload only when debug is enabled.
 
 ---
 
-## Testing (Recommended Pattern)
+## Testing
 
-Add a root-level `tests/` directory:
-```
-tests/
-  test_app_root.py
-```
-
-Example (pseudo):
-```python
-from cps import __init__ as cps_init  # upstream app
-
-def test_root():
-    app = cps_init.app
-    client = app.test_client()
-    resp = client.get("/")
-    assert resp.status_code == 200
-```
-
-Run inside a virtual environment or in a dev container with `pytest`.
-
-### End-to-End (E2E) Scripts
-
-Human-readable E2E walkthroughs live under `qa/e2e/` (moved from the legacy `.github/qa/scripts` location). Example:
-
-```
-qa/e2e/e2e_users_books_admin_page.md  # Manual steps & expectations
-```
-
-Automated assertion scripts were removed to keep the repo documentation-focused. Integrate your preferred test harness (pytest, Playwright, etc.) separately if desired.
+Python tests live under `tests/`. The [QA skill](.agents/skills/qa/SKILL.md) covers the local Docker stack, browser E2E scenarios, and release smoke tests.
 
 ---
 
@@ -420,7 +324,7 @@ This project is proprietary software owned by parakletos-lab. All rights reserve
 
 ---
 
-Happy hacking—extend responsibly and keep upstream clean.
+Happy hacking-extend responsibly and keep upstream clean.
 
 ---
 

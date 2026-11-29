@@ -4,8 +4,16 @@ Read Calibre metadata.db for book list, mz_price custom column and mz_handle
 identifier. Provides minimal read helpers plus identifier insert/delete.
 """
 from __future__ import annotations
+from contextlib import closing
+from html.parser import HTMLParser
+from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple, Set
+from xml.etree import ElementTree as ET
+from zipfile import BadZipFile
+from zlib import error as ZlibError
 import os, sqlite3, base64, json
+
+from app.utils.epub_metadata import describe_metadata, read_epub_metadata
 from app.utils.logging import get_logger
 
 LOG = get_logger("books_sync")
@@ -26,6 +34,98 @@ def _connect_rw() -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def _connect_ro() -> sqlite3.Connection:
+    conn = sqlite3.connect(Path(_db_path()).resolve().as_uri() + '?mode=ro', uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+class _DescriptionText(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+
+def _description_text(text: str) -> str:
+    parser = _DescriptionText()
+    snippet = text[:8000]
+    try:
+        parser.feed(snippet)
+        parser.close()
+    except (AssertionError, ValueError):
+        return ' '.join(snippet.split())
+    return ' '.join(' '.join(parser.parts).split())
+
+
+def search_metadata_ids(query: str) -> list[int]:
+    """Find matching books using library metadata, without touching EPUB files."""
+    needle = query.strip().casefold()
+    if len(needle) < 4:
+        return []
+    with closing(_connect_ro()) as conn:
+        conn.create_function('fold', 1, lambda value: (value or '').casefold())
+        conn.create_function('description_text', 1, lambda value: _description_text(value or ''))
+        rows = conn.execute('''
+            SELECT b.id FROM books b
+            WHERE instr(fold(b.title), :needle) > 0
+              OR EXISTS (SELECT 1 FROM comments c WHERE c.book = b.id
+                         AND instr(fold(description_text(c.text)), :needle) > 0)
+              OR EXISTS (SELECT 1 FROM books_authors_link l JOIN authors a ON a.id = l.author
+                         WHERE l.book = b.id AND instr(fold(a.name), :needle) > 0)
+              OR EXISTS (SELECT 1 FROM books_series_link l JOIN series s ON s.id = l.series
+                         WHERE l.book = b.id AND instr(fold(s.name), :needle) > 0)
+              OR EXISTS (SELECT 1 FROM books_tags_link l JOIN tags t ON t.id = l.tag
+                         WHERE l.book = b.id AND instr(fold(t.name), :needle) > 0)
+              OR EXISTS (SELECT 1 FROM books_publishers_link l JOIN publishers p ON p.id = l.publisher
+                         WHERE l.book = b.id AND instr(fold(p.name), :needle) > 0)
+        ''', {'needle': needle})
+        return [row['id'] for row in rows]
+
+
+def review_book_metadata(book_id: int) -> dict | None:
+    """Read an existing book and its stored EPUB without altering the library."""
+    with closing(_connect_ro()) as conn:
+        book = conn.execute('SELECT title, path, series_index FROM books WHERE id = ?', (book_id,)).fetchone()
+        if book is None:
+            return None
+
+        def values(sql: str) -> list[str]:
+            return [row[0] for row in conn.execute(sql, (book_id,)) if row[0]]
+
+        series = values('SELECT s.name FROM series s JOIN books_series_link l ON s.id=l.series WHERE l.book=? ORDER BY l.id')
+        comments = values('SELECT text FROM comments WHERE book=? LIMIT 1')
+        publishers = values('SELECT p.name FROM publishers p JOIN books_publishers_link l ON p.id=l.publisher WHERE l.book=? ORDER BY l.id')
+        languages = values('SELECT l.lang_code FROM languages l JOIN books_languages_link b ON l.id=b.lang_code WHERE b.book=? ORDER BY b.item_order')
+        library = {
+            'title': book['title'],
+            'authors': values('SELECT a.name FROM authors a JOIN books_authors_link l ON a.id=l.author WHERE l.book=? ORDER BY l.id'),
+            'series': series[0] if series else '',
+            'position': format(book['series_index'], 'g') if series and book['series_index'] is not None else '',
+            'publisher': publishers[0] if publishers else '',
+            'language': ', '.join(_normalize_language_code(code) or code for code in languages),
+            'tags': values('SELECT t.name FROM tags t JOIN books_tags_link l ON t.id=l.tag WHERE l.book=? ORDER BY l.id'),
+            'description': _description_text(comments[0]) if comments else '',
+        }
+        file = conn.execute("SELECT name FROM data WHERE book=? AND format='EPUB'", (book_id,)).fetchone()
+    if file is None:
+        return {'library': library, 'epub': None, 'status': 'missing'}
+
+    try:
+        root = Path(_library_root()).resolve(strict=True)
+        candidate = (root / book['path'] / (file['name'] + '.epub')).resolve(strict=True)
+        if not candidate.is_relative_to(root) or not candidate.is_file():
+            return {'library': library, 'epub': None, 'status': 'unavailable'}
+        epub = describe_metadata(read_epub_metadata(str(candidate)))
+        epub['description'] = _description_text(epub['description'])
+        epub['language'] = _normalize_language_code(epub['language']) or epub['language']
+    except (OSError, ValueError, RuntimeError, BadZipFile, ET.ParseError, LookupError, ZlibError):
+        return {'library': library, 'epub': None, 'status': 'unavailable'}
+    return {'library': library, 'epub': epub, 'status': 'ok'}
 
 
 def _identifier_map(conn: sqlite3.Connection, type_name: str) -> Dict[int, str]:

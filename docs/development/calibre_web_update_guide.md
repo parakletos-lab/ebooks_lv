@@ -103,7 +103,7 @@ docker compose up -d --build calibre-web-server
 Then run the repo QA/e2e suite:
 
 ```bash
-bash .github/qa/scripts/run_all.sh
+bash .agents/skills/qa/references/qa/scripts/run_all.sh
 ```
 
 Manual smoke checks (browser):

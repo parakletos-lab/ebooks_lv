@@ -147,7 +147,8 @@ class _NavPatchedLoader(BaseLoader):
 
             # Reader anti-copy injection for anonymous + non-admin users.
             # We patch upstream reader templates in-memory to avoid copying the full templates.
-            if template in {"read.html", "readpdf.html", "readtxt.html", "readcbr.html", "readdjvu.html"}:
+            is_visual_reader = template in {"read.html", "readpdf.html", "readtxt.html", "readcbr.html", "readdjvu.html"}
+            if is_visual_reader:
                 marker = "ebookslv_disable_copy"
                 if marker not in new_source and "</head>" in new_source:
                     injection = (
@@ -159,6 +160,12 @@ class _NavPatchedLoader(BaseLoader):
                     )
                     new_source = new_source.replace("</head>", injection + "</head>", 1)
                     LOG.debug("reader anti-copy injected (loader) template=%s", template)
+
+            # Keep visual readers awake, but leave the audio player alone.
+            wake_lock_src = "/app_static/reader/screen_wake_lock.js"
+            if is_visual_reader and wake_lock_src not in new_source:
+                script = f'<script src="{wake_lock_src}" defer></script>\n'
+                new_source = new_source.replace("</head>", script + "</head>", 1)
 
             # 1) Admin nav links injection
             if PLUGIN_NAV_ID not in new_source and SEARCH_ANCHOR in new_source:
@@ -201,6 +208,19 @@ class _NavPatchedLoader(BaseLoader):
             # 4) Hide Discover (Random Books) for anonymous users.
             # Upstream sidebar item has id="rand" and may be publicly visible.
             if template in {"layout.html", "calibre-web/cps/templates/layout.html"}:
+                brand = '<a class="navbar-brand" href="{{url_for(\'web.index\')}}">{{instance}}</a>'
+                guide = (
+                    '<div class="use-as-app-guide-wrap">'
+                    '<a id="use-as-app-guide" href="https://www.e-books.lv/lietotne/" '
+                    'target="_blank" rel="noopener noreferrer" aria-describedby="use-as-app-guide-target">'
+                    '{{ _("Use as an app") }}&nbsp;'
+                    '<span class="glyphicon glyphicon-new-window" aria-hidden="true"></span></a>'
+                    '<span id="use-as-app-guide-target" class="sr-only">'
+                    '{{ _("Opens in a new tab") }}</span></div>'
+                )
+                if brand in new_source and 'id="use-as-app-guide"' not in new_source:
+                    new_source = new_source.replace(brand, brand + '\n          ' + guide, 1)
+
                 # 4a) Inject "Free" and "My Books" into the sidebar for non-admin users and
                 # rewrite the "Books" link to point at /catalog/all-books.
                 # This avoids client-side nav rebuilding (layout shift/jump on navigation).

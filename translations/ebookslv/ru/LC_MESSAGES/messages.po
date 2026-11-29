@@ -1259,6 +1259,88 @@ msgstr "Список желаний"
 msgid "LIAA project notice"
 msgstr "Информация о проекте LIAA"
 
+#: app/templates/ebookslv_books_admin.html
+msgid "Filter books"
+msgstr "Фильтр книг"
+
+msgid "Rows to show"
+msgstr "Число строк"
+
+msgid "All"
+msgstr "Все"
+
+#, python-format
+msgid "Showing %(shown)s of %(total)s"
+msgstr "Показано %(shown)s из %(total)s"
+
+msgid "Book ID, title, author or description"
+msgstr "ID книги, название, автор или описание"
+
+msgid "Book metadata"
+msgstr "Метаданные книги"
+
+msgid "Searching books…"
+msgstr "Поиск книг…"
+
+msgid "No books match the filter."
+msgstr "Нет книг, соответствующих фильтру."
+
+msgid "Metadata search failed."
+msgstr "Не удалось выполнить поиск по метаданным."
+
+msgid "Reading EPUB metadata…"
+msgstr "Чтение метаданных EPUB…"
+
+msgid "Could not load book metadata."
+msgstr "Не удалось загрузить метаданные книги."
+
+msgid "No EPUB is stored for this book."
+msgstr "Для этой книги нет файла EPUB."
+
+msgid "The stored EPUB could not be read."
+msgstr "Не удалось прочитать сохранённый EPUB."
+
+msgid "In the library"
+msgstr "В библиотеке"
+
+msgid "In the EPUB"
+msgstr "В файле EPUB"
+
+msgid "Differs"
+msgstr "Отличается"
+
+msgid "Authors"
+msgstr "Авторы"
+
+msgid "Translators"
+msgstr "Переводчики"
+
+msgid "Series"
+msgstr "Серия"
+
+msgid "Series position"
+msgstr "Номер в серии"
+
+msgid "Language"
+msgstr "Язык"
+
+msgid "Publisher"
+msgstr "Издатель"
+
+msgid "Tags"
+msgstr "Теги"
+
+msgid "Description"
+msgstr "Описание"
+
+#: app/routes/overrides/nav_injection.py:216
+msgid "Use as an app"
+msgstr "Использовать как приложение"
+
+#: app/routes/overrides/nav_injection.py:219
+msgid "Opens in a new tab"
+msgstr "Открывается в новой вкладке"
+
 #: app/routes/overrides/nav_injection.py:280
 msgid "LIAA and EU support logos"
 msgstr "Логотипы поддержки LIAA и ЕС"

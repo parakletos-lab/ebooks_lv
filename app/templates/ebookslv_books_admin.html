@@ -8,6 +8,20 @@
 <div class="panel panel-default">
   <div class="panel-heading"><h3 class="panel-title">{{ _('ebooks.lv Books Sync') }}</h3></div>
   <div class="panel-body">
+    <div class="mz-book-filter">
+      <div class="mz-filter-field">
+        <label for="mz-book-filter">{{ _('Filter books') }}</label>
+        <input id="mz-book-filter" class="form-control input-sm" type="search" maxlength="128"
+               placeholder="{{ _('Book ID, title, author or description') }}">
+      </div>
+      <div class="btn-group mz-row-limit" id="mz-row-limit" role="group" aria-label="{{ _('Rows to show') }}">
+        {% for limit in [25, 50, 100, 0] %}
+          <button type="button" class="btn btn-default btn-sm{% if limit == 25 %} active{% endif %}"
+                  data-limit="{{ limit }}" aria-pressed="{{ 'true' if limit == 25 else 'false' }}">{{ limit or _('All') }}</button>
+        {% endfor %}
+      </div>
+      <span id="mz-visible-count" class="text-muted"></span>
+    </div>
     <div class="mz-toolbar" id="mz-toolbar">
       <button id="btn-reload-calibre" class="btn btn-default btn-sm" type="button">{{ _('Reload Calibre Books') }}</button>
       <button id="btn-load-products" class="btn btn-info btn-sm" type="button">{{ _('Load Mozello Products') }}</button>
@@ -21,8 +35,13 @@
     </div>
   <div class="table-responsive mz-table-wrap">
       <table class="table table-condensed table-striped" id="mz-books-table">
+        <colgroup>
+          <col class="mz-expand-col"><col class="mz-id-col"><col><col class="mz-price-col">
+          <col class="mz-sync-col"><col class="mz-delete-col">
+        </colgroup>
         <thead>
           <tr>
+            <th class="mz-expand-col"></th>
             <th>{{ _('Book ID') }}</th>
             <th>{{ _('Title') }}</th>
             <th>{{ _('Price') }}</th>
@@ -47,6 +66,27 @@
     "exportButton": _('Export'),
     "deleteIconLabel": _('Delete'),
     "invalidJson": _('Invalid JSON response'),
+    "details": _('Book metadata'),
+    "visibleCount": _('Showing %(shown)s of %(total)s', shown='%(shown)s', total='%(total)s'),
+    "searching": _('Searching books…'),
+    "noBooks": _('No books match the filter.'),
+    "searchFailed": _('Metadata search failed.'),
+    "metadataLoading": _('Reading EPUB metadata…'),
+    "metadataError": _('Could not load book metadata.'),
+    "epubMissing": _('No EPUB is stored for this book.'),
+    "epubUnavailable": _('The stored EPUB could not be read.'),
+    "library": _('In the library'),
+    "epub": _('In the EPUB'),
+    "differs": _('Differs'),
+    "fieldTitle": _('Title'),
+    "fieldAuthors": _('Authors'),
+    "fieldTranslators": _('Translators'),
+    "fieldSeries": _('Series'),
+    "fieldPosition": _('Series position'),
+    "fieldLanguage": _('Language'),
+    "fieldPublisher": _('Publisher'),
+    "fieldTags": _('Tags'),
+    "fieldDescription": _('Description'),
     "loadingCalibre": _('Loading Calibre books...'),
     "calibreLoaded": _('Calibre books loaded: %(count)s', count='%(count)s'),
     "loadingProducts": _('Loading Mozello products...'),
@@ -102,6 +142,7 @@
   }
 
   const tbody = document.getElementById('mz-books-tbody');
+  const filterInput = document.getElementById('mz-book-filter');
   const logBox = document.getElementById('mz-log');
   const btnReload = document.getElementById('btn-reload-calibre');
   const btnLoad = document.getElementById('btn-load-products');
@@ -112,6 +153,14 @@
   const progWrap = document.getElementById('mz-progress');
   const progText = document.getElementById('mz-progress-text');
   let rows = [];
+  let rowLimit = 25;
+  let expandedId = null;
+  const metadata = new Map();
+  let filter = '';
+  let searchTimer;
+  let searchVersion = 0;
+  let searchStatus = '';
+  let matchingIds = new Set();
 
   function log(messageKey, level, replacements){
     let severity = level;
@@ -146,7 +195,11 @@
   function render(){
     clearTable();
     const frag = document.createDocumentFragment();
-    rows.forEach(r => {
+    const matchingRows = rows.filter(matchesFilter);
+    const visibleRows = rowLimit ? matchingRows.slice(0, rowLimit) : matchingRows;
+    document.getElementById('mz-visible-count').textContent = searchStatus ? '' :
+      t('visibleCount', {shown: visibleRows.length, total: matchingRows.length});
+    visibleRows.forEach(r => {
       const tr = document.createElement('tr');
       if(r.orphan){
         tr.className = 'orphan-row';
@@ -157,15 +210,133 @@
         tr.classList.add('mz-price-missing-row');
       }
       const fallbackTitle = r.orphan ? strings.orphanPlaceholder : '';
+      const canExpand = !r.orphan && Number.isInteger(r.book_id);
+      const expanded = canExpand && expandedId === r.book_id;
+      const chevron = expanded ? 'up' : 'down';
+      const checked = metadata.get(r.book_id)?.data;
+      const differs = !expanded && checked && ['authors', 'series', 'position'].some(field => differsIn(checked, field));
       tr.innerHTML = `
+        <td class="mz-expand-col">${canExpand ? `<button class="btn btn-default btn-xs" type="button"
+          data-metadata="${r.book_id}" title="${escapeHtml(strings.details)}" aria-label="${escapeHtml(strings.details)}"
+          aria-expanded="${expanded}"><span class="glyphicon glyphicon-chevron-${chevron}" aria-hidden="true"></span></button>` : ''}</td>
         <td>${r.book_id ?? '—'}</td>
-        <td>${escapeHtml(r.title ?? fallbackTitle ?? '')}</td>
+        <td>${escapeHtml(r.title ?? fallbackTitle ?? '')}${differs ? ` <span class="label mz-difference-label">${escapeHtml(strings.differs)}</span>` : ''}</td>
         <td>${r.mz_price != null ? r.mz_price : ''}</td>
         <td class="mz-col">${renderSyncCell(r)}</td>
         <td class="mz-col">${renderDeleteCell(r)}</td>`;
       frag.appendChild(tr);
+      if(expanded){
+        frag.appendChild(renderDetails(metadata.get(r.book_id)));
+      }
     });
+    if(searchStatus || (filter.length >= 4 && !visibleRows.length) || (/^\d+$/.test(filter) && !visibleRows.length)){
+      const message = document.createElement('tr');
+      const cell = message.insertCell();
+      cell.colSpan = 6;
+      cell.textContent = t(searchStatus || 'noBooks');
+      frag.appendChild(message);
+    }
     tbody.appendChild(frag);
+  }
+
+  function matchesFilter(row){
+    if(/^\d+$/.test(filter)){
+      return row.book_id === Number(filter);
+    }
+    if(filter.length < 4){
+      return true;
+    }
+    return matchingIds.has(row.book_id) || [row.title, row.mz_handle].some(value =>
+      String(value || '').toLocaleLowerCase().includes(filter));
+  }
+
+  document.getElementById('mz-row-limit').addEventListener('click', event => {
+    const button = event.target.closest('button[data-limit]');
+    if(!button) return;
+    rowLimit = Number(button.dataset.limit);
+    for(const option of button.parentElement.querySelectorAll('button')){
+      option.classList.toggle('active', option === button);
+      option.setAttribute('aria-pressed', String(option === button));
+    }
+    render();
+  });
+
+  filterInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    const version = ++searchVersion;
+    filter = filterInput.value.trim().toLocaleLowerCase();
+    matchingIds = new Set();
+    searchStatus = '';
+    if(filter.length >= 4 && !/^\d+$/.test(filter)){
+      const query = filter;
+      searchStatus = 'searching';
+      searchTimer = setTimeout(async () => {
+        try {
+          const result = await fetchJSON('/admin/ebookslv/books/api/metadata_search?q=' + encodeURIComponent(query));
+          if(version !== searchVersion) return;
+          matchingIds = new Set(result.book_ids);
+          searchStatus = '';
+        } catch(e){
+          if(version !== searchVersion) return;
+          searchStatus = 'searchFailed';
+        }
+        render();
+      }, 220);
+    }
+    render();
+  });
+
+  function differsIn({library, epub}, field){
+    if(!epub) return false;
+    const left = library[field];
+    const right = epub[field];
+    if(Array.isArray(left) && Array.isArray(right)){
+      return JSON.stringify([...left].sort()) !== JSON.stringify([...right].sort());
+    }
+    return left !== right;
+  }
+
+  function renderDetails(entry){
+    const row = document.createElement('tr');
+    row.className = 'mz-metadata-row';
+    const cell = row.insertCell();
+    cell.colSpan = 6;
+    if(!entry || !entry.data){
+      cell.textContent = t(entry && entry.error ? 'metadataError' : 'metadataLoading');
+      return row;
+    }
+    const {library, epub, status} = entry.data;
+    const fields = [
+      ['title', 'fieldTitle'], ['authors', 'fieldAuthors'], ['translators', 'fieldTranslators'],
+      ['series', 'fieldSeries'], ['position', 'fieldPosition'], ['language', 'fieldLanguage'],
+      ['publisher', 'fieldPublisher'], ['tags', 'fieldTags'], ['description', 'fieldDescription']
+    ];
+    const show = value => escapeHtml((Array.isArray(value) ? value.join(', ') : value) || '—');
+    const items = fields.map(([field, label]) => {
+      const changed = ['authors', 'series', 'position'].includes(field) && differsIn(entry.data, field);
+      return `<tr class="${changed ? 'mz-metadata-difference' : ''}">
+        <th scope="row">${escapeHtml(t(label))}${changed ? ` <span class="label mz-difference-label">${escapeHtml(strings.differs)}</span>` : ''}</th>
+        <td>${show(library[field])}</td>${epub ? `<td>${show(epub[field])}</td>` : ''}</tr>`;
+    }).join('');
+    const notice = status === 'ok' ? '' : `<p>${escapeHtml(t(status === 'missing' ? 'epubMissing' : 'epubUnavailable'))}</p>`;
+    cell.innerHTML = `${notice}<table class="table table-condensed mz-metadata-table"><thead><tr><th></th>
+      <th>${escapeHtml(strings.library)}</th>${epub ? `<th>${escapeHtml(strings.epub)}</th>` : ''}
+      </tr></thead><tbody>${items}</tbody></table>`;
+    return row;
+  }
+
+  async function toggleMetadata(id){
+    expandedId = expandedId === id ? null : id;
+    render();
+    if(expandedId === null || metadata.has(id)) return;
+    const entry = {};
+    metadata.set(id, entry);
+    try {
+      entry.data = await fetchJSON('/admin/ebookslv/books/api/' + id + '/metadata');
+    } catch(e){
+      entry.error = true;
+    }
+    if(expandedId === id && metadata.get(id) === entry) render();
   }
 
   function renderSyncCell(r){
@@ -230,6 +401,8 @@
     log('loadingCalibre');
     const data = await fetchJSON('/admin/ebookslv/books/api/data');
     rows = data.rows || [];
+    metadata.clear();
+    expandedId = null;
     render();
     log('calibreLoaded', { count: rows.length });
   }
@@ -397,8 +570,12 @@
   }
 
   tbody.addEventListener('click', e => {
-    const button = e.target.closest('[data-export], [data-del]');
+    const button = e.target.closest('[data-metadata], [data-export], [data-del]');
     if(!button){
+      return;
+    }
+    if(button.dataset.metadata){
+      toggleMetadata(Number(button.dataset.metadata));
       return;
     }
     const exportId = button.getAttribute('data-export');

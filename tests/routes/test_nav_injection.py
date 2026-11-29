@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from jinja2 import BaseLoader
+import pytest
+from jinja2 import BaseLoader, Environment
 
 from app.routes.overrides.nav_injection import _NavPatchedLoader
 
@@ -44,3 +45,26 @@ def test_layout_leaves_flash_loop_untouched() -> None:
     patched = _patch_layout(source)
 
     assert "{% for message in get_flashed_messages(with_categories=True) %}" in patched
+
+
+@pytest.mark.parametrize("template", ("read.html", "readpdf.html", "readtxt.html", "readcbr.html", "readdjvu.html"))
+def test_wake_lock_loads_once_for_visual_readers_regardless_of_role(template: str) -> None:
+    source = "<html><head></head><body></body></html>"
+    loader = _NavPatchedLoader(_StaticLoader(source))
+    env = Environment(loader=loader)
+    script = '/app_static/reader/screen_wake_lock.js'
+
+    for is_admin in (False, True):
+        rendered = env.get_template(template).render(current_user={"role_admin": lambda: is_admin})
+        assert rendered.count(script) == 1
+        assert ("disable_copy.js" in rendered) is not is_admin
+
+    patched, _, _ = loader.get_source(env, template)
+    reapplied, _, _ = _NavPatchedLoader(_StaticLoader(patched)).get_source(env, template)
+    assert reapplied.count(script) == 1
+
+
+def test_wake_lock_is_absent_from_catalog_and_audio() -> None:
+    env = Environment(loader=_NavPatchedLoader(_StaticLoader("<head></head>")))
+    for template in ("layout.html", "listenmp3.html"):
+        assert "/app_static/reader/screen_wake_lock.js" not in env.get_template(template).render()

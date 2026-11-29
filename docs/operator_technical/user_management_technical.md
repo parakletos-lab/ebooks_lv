@@ -152,4 +152,4 @@ How purchases arrive:
 - Orders admin also supports manual import of paid orders via Mozello API.
 
 Mozello API behavior details:
-- [ .github/instructions/mozello_store_api.md ](.github/instructions/mozello_store_api.md)
+- [ docs/development/instructions/mozello_store_api.md ](docs/development/instructions/mozello_store_api.md)
