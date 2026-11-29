@@ -92,6 +92,10 @@
     "confirmUpdate": _('Update these library fields from the EPUB? The file, price and purchases will not change.'),
     "updateFailed": _('Could not update metadata. Reopen the details and try again.'),
     "metadataUpdated": _('Metadata updated.'),
+    "keepMetadata": _('Ignore differences'),
+    "editBook": _('Edit book'),
+    "metadataKept": _('Reviewed: library values kept.'),
+    "confirmKeepMetadata": _('Keep the current library values and dismiss these differences?'),
     "fieldTitle": _('Title'),
     "fieldAuthors": _('Authors'),
     "fieldSeries": _('Series'),
@@ -326,28 +330,29 @@
     render();
   });
 
-  function differsIn({library, epub}, field){
-    if(!epub) return false;
-    const left = library[field];
-    const right = epub[field];
-    if(Array.isArray(left) && Array.isArray(right)){
-      return JSON.stringify([...left].sort()) !== JSON.stringify([...right].sort());
-    }
-    return left !== right;
+  function hasDifferences(data){
+    return Boolean(data && !data.reviewed && data.differences?.length);
   }
 
-  function hasDifferences(data){
-    return !!data && ['authors', 'series', 'position'].some(field => differsIn(data, field));
-  }
+  const editBookUrl = {{ url_for('edit-book.show_edit_book', book_id=0) | tojson }};
 
   function renderDetails(entry){
+    const bookId = expandedId;
     const row = document.createElement('tr');
     row.className = 'mz-metadata-row';
-    row.id = `mz-metadata-${expandedId}`;
+    row.id = `mz-metadata-${bookId}`;
     const cell = row.insertCell();
     cell.colSpan = 6;
+    const actions = document.createElement('div');
+    actions.className = 'mz-metadata-actions';
+    const edit = document.createElement('a');
+    edit.className = 'btn btn-default btn-sm';
+    edit.href = editBookUrl.replace(/\/0$/, `/${bookId}`);
+    edit.textContent = strings.editBook;
     if(!entry || !entry.data){
       cell.textContent = t(entry && entry.error ? 'metadataError' : 'metadataLoading');
+      actions.append(edit);
+      cell.prepend(actions);
       return row;
     }
     const {library, epub, status} = entry.data;
@@ -361,7 +366,7 @@
     const show = value => escapeHtml((Array.isArray(value) ? value.join(', ') : value) || '—');
     const items = fields.map(([field, label]) => {
       const proposed = Object.prototype.hasOwnProperty.call(entry.data.changes || {}, field);
-      const changed = proposed || (['authors', 'series', 'position'].includes(field) && differsIn(entry.data, field));
+      const changed = proposed || (hasDifferences(entry.data) && entry.data.differences.includes(field));
       return `<tr class="${changed ? 'mz-metadata-difference' : ''}">
         <th scope="row">${escapeHtml(t(label))}${changed ? ` <span class="label mz-difference-label">${escapeHtml(proposed ? strings.willUpdate : strings.differs)}</span>` : ''}</th>
         <td>${show(library[field])}</td>${epub ? `<td>${show(epub[field])}</td>` : ''}</tr>`;
@@ -370,37 +375,39 @@
     cell.innerHTML = `${notice}<table class="table table-condensed mz-metadata-table"><thead><tr><th></th>
       <th>${escapeHtml(strings.library)}</th>${epub ? `<th>${escapeHtml(strings.epub)}</th>` : ''}
       </tr></thead><tbody>${items}</tbody></table>`;
-    if(Object.keys(entry.data.changes || {}).length || entry.message){
-      const actions = document.createElement('div');
-      actions.className = 'mz-metadata-actions';
-      const note = document.createElement('span');
-      note.textContent = entry.message || strings.updateFields;
-      actions.append(note);
-      if(Object.keys(entry.data.changes || {}).length){
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn btn-sm mz-update-metadata';
-        button.textContent = strings.updateMetadata;
-        button.disabled = !!entry.updating;
-        button.addEventListener('click', () => updateMetadata(expandedId, entry));
-        actions.prepend(button);
-      }
-      cell.prepend(actions);
-    }
+    const canUpdate = Boolean(Object.keys(entry.data.changes || {}).length);
+    const canKeep = hasDifferences(entry.data);
+    const note = document.createElement('span');
+    note.textContent = entry.data.reviewed ? strings.metadataKept : entry.message || (canUpdate ? strings.updateFields : '');
+    const addAction = (action, label, style) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = style;
+      button.textContent = label;
+      button.disabled = !!entry.updating;
+      button.addEventListener('click', () => updateMetadata(bookId, entry, action));
+      actions.append(button);
+    };
+    if(canUpdate) addAction('update', strings.updateMetadata, 'btn btn-sm mz-update-metadata');
+    if(canKeep) addAction('keep', strings.keepMetadata, 'btn btn-default btn-sm');
+    actions.append(edit);
+    if(note.textContent) actions.append(note);
+    cell.prepend(actions);
     return row;
   }
 
-  async function updateMetadata(id, entry){
-    if(metadata.get(id) !== entry || entry.updating || !window.confirm(strings.confirmUpdate)) return;
+  async function updateMetadata(id, entry, action){
+    const confirmation = action === 'keep' ? strings.confirmKeepMetadata : strings.confirmUpdate;
+    if(metadata.get(id) !== entry || entry.updating || !window.confirm(confirmation)) return;
     entry.updating = true;
     render();
     try {
       entry.data = await fetchJSON('/admin/ebookslv/books/api/' + id + '/metadata', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRFToken': document.getElementById('mz-metadata-csrf').value},
-        body: JSON.stringify({revision: entry.data.revision})
+        body: JSON.stringify({revision: entry.data.revision, action})
       });
-      entry.message = strings.metadataUpdated;
+      entry.message = action === 'update' ? strings.metadataUpdated : null;
     } catch(e){
       // Drop the stale preview so reopening the row runs a new comparison.
       metadata.delete(id);
@@ -414,7 +421,8 @@
 
   function toggleMetadata(id){
     expandedId = expandedId === id ? null : id;
-    if(expandedId === id && metadata.get(id)?.error) metadata.delete(id);
+    const entry = metadata.get(id);
+    if(expandedId === id && (entry?.error || entry?.data?.reviewed)) metadata.delete(id);
     render();
     loadQueuedMetadata();
   }

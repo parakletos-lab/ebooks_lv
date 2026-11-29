@@ -12,3 +12,11 @@ class EpubMetadataCache(Base):
     book_id = Column(Integer, primary_key=True)
     fingerprint = Column(String(64), nullable=False)
     payload = Column(Text, nullable=False)
+
+
+class EpubMetadataReviewDecision(Base):
+    __tablename__ = 'epub_metadata_review_decisions'
+
+    library = Column(Text, primary_key=True)
+    book_id = Column(Integer, primary_key=True)
+    revision = Column(String(64), nullable=False)

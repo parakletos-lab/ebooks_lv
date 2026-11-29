@@ -1380,3 +1380,19 @@ msgstr "Could not update metadata. Reopen the details and try again."
 #: app/templates/ebookslv_books_admin.html
 msgid "Metadata updated."
 msgstr "Metadata updated."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Ignore differences"
+msgstr "Ignore differences"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Reviewed: library values kept."
+msgstr "Reviewed: library values kept."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Keep the current library values and dismiss these differences?"
+msgstr "Keep the current library values and dismiss these differences?"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Edit book"
+msgstr "Edit book"

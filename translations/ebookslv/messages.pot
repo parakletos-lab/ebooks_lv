@@ -1373,3 +1373,19 @@ msgstr ""
 #: app/templates/ebookslv_books_admin.html
 msgid "Metadata updated."
 msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Ignore differences"
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Reviewed: library values kept."
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Keep the current library values and dismiss these differences?"
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Edit book"
+msgstr ""

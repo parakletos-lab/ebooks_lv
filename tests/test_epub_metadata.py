@@ -40,7 +40,7 @@ SERIES = '''
 '''
 
 
-@pytest.mark.parametrize('position, expected', [('', '1'), ('3', '3'), ('2.2.1', '1'), ('invalid', '1')])
+@pytest.mark.parametrize('position, expected', [('', '1'), ('3', '3'), ('2.0', '2'), ('2.2.1', '1'), ('invalid', '1')])
 def test_uses_only_the_matching_series_position(position, expected):
     fields = SERIES
     if position:

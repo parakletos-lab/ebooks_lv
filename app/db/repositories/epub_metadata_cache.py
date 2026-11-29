@@ -9,11 +9,12 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.db.engine import get_engine
-from app.db.models import EpubMetadataCache
+from app.db.models import EpubMetadataCache, EpubMetadataReviewDecision
 from app.utils.logging import get_logger
 
 LOG = get_logger('epub_metadata_cache')
 TABLE = EpubMetadataCache.__table__
+DECISIONS = EpubMetadataReviewDecision.__table__
 _TEXT_FIELDS = ('title', 'publisher', 'language', 'description', 'series', 'position')
 _LIST_FIELDS = ('authors', 'translators', 'tags')
 
@@ -64,13 +65,36 @@ def put(library: str, book_id: int, fingerprint: str, payload: dict) -> None:
         LOG.debug('EPUB cache write unavailable for book %s', book_id)
 
 
+def is_reviewed(library: str, book_id: int, revision: str, *, must_check: bool = False) -> bool:
+    try:
+        with _connection() as conn:
+            return conn.execute(select(DECISIONS.c.revision).where(
+                DECISIONS.c.library == library, DECISIONS.c.book_id == book_id,
+            )).scalar_one_or_none() == revision
+    except (SQLAlchemyError, OSError, RuntimeError):
+        if must_check:
+            raise
+        LOG.debug('EPUB review decision unavailable for book %s', book_id)
+        return False
+
+
+def save_review(library: str, book_id: int, revision: str) -> None:
+    with get_engine().begin() as conn:
+        statement = insert(DECISIONS).values(library=library, book_id=book_id, revision=revision)
+        conn.execute(statement.on_conflict_do_update(
+            index_elements=[DECISIONS.c.library, DECISIONS.c.book_id],
+            set_={'revision': statement.excluded.revision},
+        ))
+
+
 def prune(library: str, live_book_ids: Collection[int]) -> None:
     live = set(live_book_ids)
     try:
-        where_library = TABLE.c.library == library
         with _connection() as conn, conn.begin():
-            orphaned = set(conn.execute(select(TABLE.c.book_id).where(where_library)).scalars()) - live
-            for book_id in orphaned:
-                conn.execute(delete(TABLE).where(where_library, TABLE.c.book_id == book_id))
+            for table in (TABLE, DECISIONS):
+                where_library = table.c.library == library
+                orphaned = set(conn.execute(select(table.c.book_id).where(where_library)).scalars()) - live
+                for book_id in orphaned:
+                    conn.execute(delete(table).where(where_library, table.c.book_id == book_id))
     except (SQLAlchemyError, OSError, RuntimeError):
         LOG.debug('EPUB cache cleanup unavailable')

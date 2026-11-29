@@ -1,6 +1,6 @@
 ## Container Image: Build & Push to DigitalOcean Container Registry
 
-DigitalOcean registry name: `ebookslv-registry` (already referenced in `compose.yaml`).
+The production image is `registry.digitalocean.com/ebookslv-registry/calibre-web-server:latest`, configured in `compose.yml`.
 
 ### One-time Setup
 1. Install `doctl` (macOS: `brew install doctl`).
@@ -8,83 +8,29 @@ DigitalOcean registry name: `ebookslv-registry` (already referenced in `compose.
 3. (Optional) Create the registry if it does not exist:
    `doctl registry create ebookslv-registry`
 
-The publishing script handles authentication. It uses `DOCTL_ACCESS_TOKEN` or
-`DIGITALOCEAN_ACCESS_TOKEN` when set, then tries the current `doctl` context.
-If neither is valid, it prompts for a token without echoing it and caches the
-validated token at `~/.config/ebookslv/doctl-token` (or under `$XDG_CONFIG_HOME`).
-An expired or revoked cached token is rejected and replaced on the next run.
+The publisher tries an environment token, its cached token, and then the current `doctl` context. If none works, it prompts without echoing the token and saves the validated replacement in the user-only `~/.config/ebookslv/doctl-token` file (or under `$XDG_CONFIG_HOME`).
 
-### Build & Push (manual)
-```
-docker build -t registry.digitalocean.com/ebookslv-registry/calibre-web-server:latest .
-docker push registry.digitalocean.com/ebookslv-registry/calibre-web-server:latest
-```
+### Production release (two steps)
 
-To version:
-```
-export VERSION=v0.1.0
-docker build -t registry.digitalocean.com/ebookslv-registry/calibre-web-server:$VERSION .
-docker push registry.digitalocean.com/ebookslv-registry/calibre-web-server:$VERSION
-```
+Before releasing, verify the approved commit locally, push it to `main`, and start from a clean checkout. Use these same commands whether a person or an agent runs the release.
 
-### Build & Push via Script
-Use the helper script (adds :latest automatically unless disabled):
-```
-chmod +x scripts/publish_docr.sh
-./scripts/publish_docr.sh v0.1.0
-```
+1. **Locally**, from the repository root:
 
-On the first run, enter the DigitalOcean Personal Access Token when prompted.
-Future runs reuse the validated cached token; if it expires, the script asks for
-an updated token. The token file is user-only (`0600`) and is not part of the repository.
+   ```bash
+   bash ./scripts/publish_docr.sh
+   ```
 
-The script prunes every remote tag except `latest` and `backup`, then starts a DigitalOcean registry garbage collection run (including untagged manifests) so only those two tags remain. It prefers the modern `doctl registry garbage-collection start --force` invocation and falls back to the legacy `--disable-confirmation` flag if needed. Set `RUN_REGISTRY_GC=0` to skip the GC step or `GC_INCLUDE_UNTAGGED=0` to leave dangling manifests for later cleanup.
+   The script bumps the patch version from `.version` and builds for `linux/amd64` by default. Confirm that the previous `latest` was saved as `backup` before updating the droplet. If an ARM Mac cannot pull the existing image for the backup, check the backup before proceeding; future runs can set `DOCKER_DEFAULT_PLATFORM=linux/amd64` for that pull. Leave registry cleanup enabled so only `latest` and one `backup` remain. If the saved DigitalOcean token is rejected, the script can prompt for a replacement in an interactive terminal.
 
-After a successful `:latest` publish, update the droplet using the command printed by the script:
+2. **On the droplet**, after publishing succeeds:
 
-```bash
-cd /opt/ebooks_lv/
-bash ./scripts/ebooks_lv_setup.sh
-```
+   ```bash
+   cd /opt/ebooks_lv && bash ./scripts/ebooks_lv_setup.sh
+   ```
 
-Tag with git commit:
-```
-./scripts/publish_docr.sh $(git rev-parse --short HEAD)
-```
+   Check the running image and `/healthz`. The setup script can continue after a failed pull, so its completion message alone does not confirm the update.
 
-Or timestamp:
-```
-VERSION=$(date +%Y%m%d%H%M) ./scripts/publish_docr.sh
-```
-
-Disable pushing latest:
-```
-PUSH_LATEST=0 ./scripts/publish_docr.sh v0.1.0
-```
-
-### Pull & Run From Registry
-```
-docker pull registry.digitalocean.com/ebookslv-registry/calibre-web-server:latest
-docker run -p 8083:8083 \
-  -v $PWD/config:/app/config \
-  -v $PWD/library:/app/library \
-  registry.digitalocean.com/ebookslv-registry/calibre-web-server:latest
-```
-
-### Using docker compose With Remote Image
-Once pushed, you can deploy using the same `compose.yaml` (it already includes the image tag). To force pull updates:
-```
-docker compose pull calibre-web-server
-docker compose up -d
-```
-
-### Multi-Arch (Optional)
-Enable buildx: `docker buildx create --name multi --use` then:
-```
-docker buildx build --platform linux/amd64,linux/arm64 \
-  -t registry.digitalocean.com/ebookslv-registry/calibre-web-server:latest . \
-  --push
-```
+If registry login succeeds but the image push returns `401 Unauthorized`, check **Container Registry → Repositories → Garbage Collection** in DigitalOcean. [Garbage collection temporarily makes the registry read-only](https://docs.digitalocean.com/products/container-registry/how-to/clean-up-container-registry/#run-garbage-collection). If cleanup is active, wait for it to finish, then retry with the same credentials. If no cleanup is active and the retry fails, check Docker's registry credentials and push permissions before replacing the personal token. Do not update the droplet until the push of `latest` succeeds.
 
 ## Additional Documentation & Ops
 

@@ -114,6 +114,14 @@ def describe_metadata(metadata: ET.Element) -> dict:
             'position': series[1], 'tags': [_text(entry) for entry in metadata.findall(f'{DC}subject')]}
 
 
+def integer_series_position(value: str) -> int | None:
+    """Accept whole numbers including 2.0, but not fractions or hierarchies."""
+    if not re.fullmatch(r'[0-9]{1,16}(?:\.0{1,16})?', value):
+        return None
+    position = int(value.split('.')[0])
+    return position if position <= 2**53 - 1 else None  # SQLite REAL exact integer range.
+
+
 def import_fields(metadata: ET.Element, existing_series: str) -> tuple[list[str] | None, tuple[str, str] | None]:
     """Return replacement creator values and series, or None to keep upstream data."""
     refinements = _refinements(metadata)
@@ -135,8 +143,5 @@ def import_fields(metadata: ET.Element, existing_series: str) -> tuple[list[str]
     if collection is None:
         return replacement_authors, None
     series, position = collection
-    # Calibre stores a scalar numeric index, not an EPUB hierarchy. Limit integers
-    # to the range that can be represented exactly by SQLite's REAL column.
-    if not re.fullmatch(r'[0-9]{1,16}', position) or int(position) > 2**53 - 1:
-        position = '1'
-    return replacement_authors, (series, position)
+    index = integer_series_position(position)
+    return replacement_authors, (series, str(index) if index is not None else '1')

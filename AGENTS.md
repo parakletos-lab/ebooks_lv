@@ -31,4 +31,5 @@
 - `APP_TITLE` sets the title applied by the admin "Set default settings" action.
 - `EBOOKSLV_DOMAIN` is required for TLS with `compose.droplet.caddy-https.yml`.
 - `EBOOKSLV_BOOTSTRAP_ADMIN_PASSWORD` enables the local development password bootstrap. `EBOOKSLV_ADMIN_EMAIL` and `EBOOKSLV_ADMIN_PASSWORD` select the account and password. See `compose.dev.yml` for defaults.
-- A 401 from `doctl account get` or `doctl registry login` means the saved token must be renewed. Run `doctl auth init --context ebookslv`, then verify with `doctl account get` and `doctl registry get ebookslv-registry`. `scripts/publish_docr.sh` also accepts `DOCTL_ACCESS_TOKEN` or `DIGITALOCEAN_ACCESS_TOKEN` for the current shell.
+- For an authorized production release, use the [two release commands](README.md#production-release-two-steps): publish locally, then update the droplet. Keep registry pruning and garbage collection enabled. We keep only `latest` and one `backup` because storage is limited.
+- If the publisher rejects its cached DigitalOcean token, let it ask for a replacement in an interactive terminal. For a noninteractive run, use an approved secret mechanism; the publisher accepts `DOCTL_ACCESS_TOKEN` or `DIGITALOCEAN_ACCESS_TOKEN`. Never paste a token into chat or Git.

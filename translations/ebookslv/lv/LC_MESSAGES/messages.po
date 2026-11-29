@@ -1380,3 +1380,19 @@ msgstr "Neizdevās atjaunināt metadatus. Atveriet informāciju vēlreiz un mē�
 #: app/templates/ebookslv_books_admin.html
 msgid "Metadata updated."
 msgstr "Metadati atjaunināti."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Ignore differences"
+msgstr "Ignorēt atšķirības"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Reviewed: library values kept."
+msgstr "Pārbaudīts: bibliotēkas vērtības saglabātas."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Keep the current library values and dismiss these differences?"
+msgstr "Saglabāt pašreizējās bibliotēkas vērtības un paslēpt šīs atšķirības?"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Edit book"
+msgstr "Rediģēt grāmatu"

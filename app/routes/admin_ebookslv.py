@@ -434,7 +434,14 @@ def api_apply_book_metadata(book_id: int):
     revision = payload.get('revision') if isinstance(payload, dict) else None
     if not isinstance(revision, str) or len(revision) != 64:
         return _json_error('invalid_preview', 400)
-    if not books_sync.apply_book_metadata(book_id, revision):
+    action = payload.get('action', 'update')
+    if action == 'keep':
+        applied = books_sync.keep_book_metadata(book_id, revision)
+    elif action == 'update':
+        applied = books_sync.apply_book_metadata(book_id, revision)
+    else:
+        return _json_error('invalid_action', 400)
+    if not applied:
         return _json_error('stale_preview', 409)
     return jsonify(books_sync.review_book_metadata(book_id))
 

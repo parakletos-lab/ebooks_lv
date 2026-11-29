@@ -16,7 +16,7 @@ def library(tmp_path, monkeypatch):
     monkeypatch.setenv('CALIBRE_LIBRARY_PATH', str(root))
     with sqlite3.connect(root / 'metadata.db') as db:
         db.executescript('''
-            CREATE TABLE books (id INTEGER, title TEXT, path TEXT, series_index REAL, uuid TEXT);
+            CREATE TABLE books (id INTEGER, title TEXT, path TEXT, series_index REAL, uuid TEXT, last_modified TEXT);
             CREATE TABLE comments (book INTEGER, text TEXT);
             CREATE TABLE authors (id INTEGER, name TEXT);
             CREATE TABLE books_authors_link (id INTEGER, book INTEGER, author INTEGER);
@@ -29,7 +29,7 @@ def library(tmp_path, monkeypatch):
             CREATE TABLE tags (id INTEGER, name TEXT);
             CREATE TABLE books_tags_link (id INTEGER, book INTEGER, tag INTEGER);
             CREATE TABLE data (book INTEGER, format TEXT, name TEXT);
-            INSERT INTO books VALUES (5, 'Rīga', 'book', 1, 'sample-uuid');
+            INSERT INTO books VALUES (5, 'Rīga', 'book', 1, 'sample-uuid', '2026-11-29');
             INSERT INTO comments VALUES (5, '<p>Ābeļdārza apraksts</p>');
             INSERT INTO authors VALUES (1, 'Anna Writer');
             INSERT INTO books_authors_link VALUES (1, 5, 1);
@@ -115,6 +115,47 @@ def test_persistent_epub_cache_reuses_parsing_but_not_old_comparison(library, tm
     assert books_sync.review_book_metadata(5) is None
     books_sync.prune_epub_review_cache([])
     assert epub_metadata_cache.get(str(library), 5, fingerprint) is None
+
+
+def test_metadata_diff_ignores_format_and_library_only_values():
+    library = {'authors': ['Johannes Raimers', 'Dainis Pandars'], 'series': 'Barklija komentāri', 'position': '2'}
+    epub = {'authors': ['Johannes Raimers, Dainis Pandars'], 'series': 'Bārklija komentāri', 'position': '2.0', 'translators': []}
+    assert books_sync._metadata_differences(library, epub) == []
+    assert books_sync._metadata_differences(library, {**epub, 'series': '', 'position': '', 'authors': []}) == []
+    assert books_sync._metadata_differences(library, {**epub, 'position': '1.0'}) == ['position']
+    assert books_sync._metadata_changes(library, {**epub, 'position': '1.0'}) == {'position': '1'}
+    assert books_sync._metadata_differences({**library, 'position': '1e-05'}, {**epub, 'position': '0.00001'}) == []
+    assert books_sync._metadata_differences(library, {**epub, 'authors': ['Raimers, Johannes']}) == ['authors']
+
+
+def test_keep_library_metadata_is_scoped_to_the_reviewed_revision(library, tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'cache.db'}")
+    Base.metadata.create_all(engine)
+    monkeypatch.setattr(epub_metadata_cache, 'get_engine', lambda: engine)
+    book = library / 'book/file.epub'
+    book.write_bytes(b'first revision')
+    monkeypatch.setattr(books_sync, 'read_epub_metadata', lambda _: ET.fromstring('''
+        <metadata xmlns="http://www.idpf.org/2007/opf">
+            <meta name="calibre:series" content="Fixture Series"/>
+            <meta name="calibre:series_index" content="1.0"/>
+        </metadata>'''))
+    original_book = (library / 'metadata.db').read_bytes()
+    first = books_sync.review_book_metadata(5)
+    assert first['differences'] == ['series', 'position']
+    assert books_sync.keep_book_metadata(5, first['revision'])
+    engine.dispose()
+    kept = books_sync.review_book_metadata(5)
+    assert kept['reviewed'] and kept['changes'] == {}
+    assert not books_sync.apply_book_metadata(5, first['revision'])
+    assert book.read_bytes() == b'first revision' and (library / 'metadata.db').read_bytes() == original_book
+    with sqlite3.connect(library / 'metadata.db') as db:
+        db.execute("UPDATE books SET last_modified='2026-11-30' WHERE id=5")
+    assert not books_sync.keep_book_metadata(5, first['revision'])
+    assert not books_sync.review_book_metadata(5).get('reviewed')
+    second = books_sync.review_book_metadata(5)
+    assert books_sync.keep_book_metadata(5, second['revision'])
+    book.write_bytes(b'second revision')
+    assert not books_sync.review_book_metadata(5).get('reviewed')
 
 
 def test_metadata_update_only_proposes_safe_changes():

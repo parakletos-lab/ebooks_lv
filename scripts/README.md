@@ -9,36 +9,9 @@ Scripts:
 Future scripts (ideas):
 - upgrade.sh to pull latest git changes & re-run setup.
 
-## Publish the Docker image locally
+## Publish and update production
 
-Run the repository publisher from the project root:
-
-```bash
-./scripts/publish_docr.sh [version_tag]
-```
-
-The publisher is safe to run from a clean or partially configured local
-machine. It adds the Docker Desktop CLI path on macOS, validates
-`DOCTL_ACCESS_TOKEN` or `DIGITALOCEAN_ACCESS_TOKEN` when present, then tries the
-current `doctl` context. If no valid authentication is available, it prompts
-for a DigitalOcean Personal Access Token without echoing it and stores the
-validated token at `~/.config/ebookslv/doctl-token` (or under
-`$XDG_CONFIG_HOME`). A revoked or expired cached token is replaced on the next
-run. The cached token can be removed with:
-
-```bash
-rm -f ~/.config/ebookslv/doctl-token
-```
-
-The normal publisher behavior remains unchanged: it backs up `latest`, pushes
-the new image, prunes tags according to its environment settings, and can start
-registry garbage collection. When `:latest` is published successfully, the
-script prints the droplet update command:
-
-```bash
-cd /opt/ebooks_lv/
-bash ./scripts/ebooks_lv_setup.sh
-```
+Use the [two release commands](../README.md#production-release-two-steps): publish from your local checkout, then update the droplet. Keep only `latest` and one `backup`; do not disable pruning or garbage collection for routine releases.
 
 ## Manual bootstrap on a fresh droplet (private repo, logged in as root)
 

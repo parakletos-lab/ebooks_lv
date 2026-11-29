@@ -10,6 +10,10 @@ Rebuild the shared stack with the [local QA guide](../README.md). Sign in as QA 
 
 With more than 100 QA books, confirm the row selector shows 25 by default and switches to 50, 100, and All. Search for a book beyond the first 25 to verify that filtering uses the full list and the selector limits only the visible rows.
 
-For a QA fixture with both a price and a Mozello mapping, open its comparison and check which fields are marked Will update. Cancel once, then confirm **Update metadata**. Compare the same book ID, file hash, price, mapping, and linked data afterward. Confirm the button is absent for a matching or unreadable EPUB, and that stale or CSRF-invalid apply requests are rejected.
+For a QA fixture with both a price and a Mozello mapping, open its comparison and check which fields are marked Will update. Cancel once, then confirm **Update metadata**. Compare the same book ID, file hash, price, mapping, and linked data afterward. Confirm the button is absent for a matching or unreadable EPUB, and that stale or CSRF-invalid apply requests are rejected. Equivalent integer positions such as `2` and `2.0`, equivalent author lists, and values present only in the library should not trigger a difference. A different usable EPUB position can still be imported.
+
+**Edit book** opens the selected book's regular edit page, including for a book without a readable EPUB. Verify the destination without saving a change.
+
+For a meaningful difference, confirm **Ignore differences**. The badge should disappear and the expanded row should show that the library values were kept after a reload. No Calibre rows or EPUB bytes should change. Change the book or replace the EPUB in QA and confirm the old review no longer suppresses its differences.
 
 Do not use the sync toolbar to test metadata review. It can change QA product and price fixtures independently of the filter.

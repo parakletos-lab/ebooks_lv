@@ -5,16 +5,18 @@ identifier. Provides minimal read helpers plus identifier insert/delete.
 """
 from __future__ import annotations
 from contextlib import closing
+from decimal import Decimal
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple, Set
+from unicodedata import normalize
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile
 from zlib import error as ZlibError
 import hashlib, os, re, sqlite3, base64, json
 
 from app.db.repositories import epub_metadata_cache
-from app.utils.epub_metadata import describe_metadata, read_epub_metadata, series_name_key
+from app.utils.epub_metadata import describe_metadata, integer_series_position, read_epub_metadata, series_name_key
 from app.utils.logging import get_logger
 
 LOG = get_logger("books_sync")
@@ -105,11 +107,17 @@ def prune_epub_review_cache(live_book_ids: list[int]) -> None:
 def review_book_metadata(book_id: int) -> dict | None:
     """Compare current library values with the stored EPUB, reusing parsed metadata."""
     with closing(_connect_ro()) as conn:
-        return _review_book_metadata(conn, book_id, use_cache=True)
+        review = _review_book_metadata(conn, book_id, use_cache=True)
+    if review and review.get('differences') and epub_metadata_cache.is_reviewed(
+        str(Path(_library_root()).resolve()), book_id, review['revision'],
+    ):
+        review['reviewed'] = True
+        review['changes'] = {}
+    return review
 
 
 def _review_book_metadata(conn: sqlite3.Connection, book_id: int, *, use_cache: bool = False) -> dict | None:
-    book = conn.execute('SELECT uuid, title, path, series_index FROM books WHERE id = ?', (book_id,)).fetchone()
+    book = conn.execute('SELECT uuid, title, path, series_index, last_modified FROM books WHERE id = ?', (book_id,)).fetchone()
     if book is None:
         return None
 
@@ -154,9 +162,52 @@ def _review_book_metadata(conn: sqlite3.Connection, book_id: int, *, use_cache: 
     except (OSError, ValueError, RuntimeError, BadZipFile, ET.ParseError, LookupError, ZlibError):
         return {'library': library, 'epub': None, 'status': 'unavailable'}
     changes = _metadata_changes(library, epub)
-    revision = hashlib.sha256(json.dumps([book_id, fingerprint, library, epub, changes],
+    differences = _metadata_differences(library, epub)
+    revision = hashlib.sha256(json.dumps([book_id, fingerprint, book['last_modified'], library, epub, changes],
                                          sort_keys=True).encode()).hexdigest()
-    return {'library': library, 'epub': epub, 'status': 'ok', 'changes': changes, 'revision': revision}
+    return {'library': library, 'epub': epub, 'status': 'ok', 'changes': changes,
+            'differences': differences, 'revision': revision}
+
+
+def _same_authors(library: list[str], epub: list[str]) -> bool:
+    def clean(names):
+        return [' '.join(normalize('NFC', name).split()) for name in names]
+
+    saved, incoming = clean(library), clean(epub)
+    # Match a combined creator only against the book's already separated names.
+    return sorted(saved) == sorted(incoming) or (
+        len(saved) > 1 and len(incoming) == 1 and incoming[0] == ', '.join(saved)
+    )
+
+
+def _position_key(value: str, *, stored: bool = False) -> str | Decimal:
+    pattern = r'[0-9]{1,16}(?:\.[0-9]{1,16})?'
+    if stored:  # SQLite REAL may be rendered in scientific notation by Python.
+        pattern = r'[0-9]{1,16}(?:\.[0-9]{1,16})?(?:e[+-]?[0-9]{1,3})?'
+    return Decimal(value) if re.fullmatch(pattern, value) else value
+
+
+def _metadata_differences(library: dict, epub: dict) -> list[str]:
+    differences = []
+    if epub['authors'] and not _same_authors(library['authors'], epub['authors']):
+        differences.append('authors')
+    if epub['series'] and series_name_key(library['series']) != series_name_key(epub['series']):
+        differences.append('series')
+    if epub['position'] and _position_key(library['position'], stored=True) != _position_key(epub['position']):
+        differences.append('position')
+    return differences
+
+
+def keep_book_metadata(book_id: int, revision: str) -> bool:
+    """Record an operator's decision for exactly the comparison they reviewed."""
+    # Serialize review decisions with repair and with other Calibre edits.
+    with closing(_connect_rw()) as conn, conn:
+        conn.execute('BEGIN IMMEDIATE')
+        review = _review_book_metadata(conn, book_id)
+        if not review or review.get('revision') != revision or not review.get('differences'):
+            return False
+        epub_metadata_cache.save_review(str(Path(_library_root()).resolve()), book_id, revision)
+    return True
 
 
 def _metadata_changes(library: dict, epub: dict) -> dict:
@@ -165,12 +216,12 @@ def _metadata_changes(library: dict, epub: dict) -> dict:
     retained = [name for name in library['authors'] if name not in epub['translators']]
     if retained and retained != library['authors'] and sorted(retained) == sorted(epub['authors']):
         changes['authors'] = retained
-    position = epub['position']
-    if epub['series'] and re.fullmatch(r'[0-9]{1,16}', position) and int(position) <= 2**53 - 1:
+    position = integer_series_position(epub['position'])
+    if epub['series'] and position is not None:
         if series_name_key(library['series']) != series_name_key(epub['series']):
             changes['series'] = epub['series']
-        if library['position'] != str(int(position)):
-            changes['position'] = str(int(position))
+        if _position_key(library['position'], stored=True) != position:
+            changes['position'] = str(position)
     return changes
 
 
@@ -182,6 +233,8 @@ def apply_book_metadata(book_id: int, revision: str) -> bool:
         conn.execute('BEGIN IMMEDIATE')
         review = _review_book_metadata(conn, book_id)
         if not review or not revision or review.get('revision') != revision or not review.get('changes'):
+            return False
+        if epub_metadata_cache.is_reviewed(str(Path(_library_root()).resolve()), book_id, revision, must_check=True):
             return False
         changes = review['changes']
         if 'authors' in changes:
