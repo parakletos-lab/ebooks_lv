@@ -6,6 +6,7 @@ identifier. Provides minimal read helpers plus identifier insert/delete.
 from __future__ import annotations
 from contextlib import closing
 from decimal import Decimal
+from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple, Set
@@ -54,9 +55,9 @@ class _DescriptionText(HTMLParser):
         self.parts.append(data)
 
 
-def _description_text(text: str) -> str:
+def _description_text(text: str, *, search: bool = False) -> str:
     parser = _DescriptionText()
-    snippet = text[:8000]
+    snippet = text[:8000] if search else text
     try:
         parser.feed(snippet)
         parser.close()
@@ -72,7 +73,7 @@ def search_metadata_ids(query: str) -> list[int]:
         return []
     with closing(_connect_ro()) as conn:
         conn.create_function('fold', 1, lambda value: (value or '').casefold())
-        conn.create_function('description_text', 1, lambda value: _description_text(value or ''))
+        conn.create_function('description_text', 1, lambda value: _description_text(value or '', search=True))
         rows = conn.execute('''
             SELECT b.id FROM books b
             WHERE instr(fold(b.title), :needle) > 0
@@ -90,7 +91,7 @@ def search_metadata_ids(query: str) -> list[int]:
         return [row['id'] for row in rows]
 
 
-_EPUB_CACHE_VERSION = 1  # Bump when parsed comparison fields change.
+_EPUB_CACHE_VERSION = 2  # Bump when parsed comparison fields change.
 
 
 def _epub_fingerprint(candidate: Path, book_uuid: str | None) -> str:
@@ -163,10 +164,12 @@ def _review_book_metadata(conn: sqlite3.Connection, book_id: int, *, use_cache: 
         return {'library': library, 'epub': None, 'status': 'unavailable'}
     changes = _metadata_changes(library, epub)
     differences = _metadata_differences(library, epub)
-    revision = hashlib.sha256(json.dumps([book_id, fingerprint, book['last_modified'], library, epub, changes],
+    store = {'handle': _get_identifier(conn, book_id, 'mz'),
+             'language': _normalize_language_code(languages[0]) if len(languages) == 1 else None}
+    revision = hashlib.sha256(json.dumps([book_id, fingerprint, book['last_modified'], library, epub, changes, store],
                                          sort_keys=True).encode()).hexdigest()
     return {'library': library, 'epub': epub, 'status': 'ok', 'changes': changes,
-            'differences': differences, 'revision': revision}
+            'differences': differences, 'revision': revision, 'store': store}
 
 
 def _same_authors(library: list[str], epub: list[str]) -> bool:
@@ -195,6 +198,11 @@ def _metadata_differences(library: dict, epub: dict) -> list[str]:
         differences.append('series')
     if epub['position'] and _position_key(library['position'], stored=True) != _position_key(epub['position']):
         differences.append('position')
+    for field in ('title', 'description', 'publisher', 'language'):
+        if epub.get(field) and library.get(field) != epub[field]:
+            differences.append(field)
+    if epub.get('tags') and set(library.get('tags', ())) != set(epub['tags']):
+        differences.append('tags')
     return differences
 
 
@@ -211,39 +219,60 @@ def keep_book_metadata(book_id: int, revision: str) -> bool:
 
 
 def _metadata_changes(library: dict, epub: dict) -> dict:
-    changes = {}
-    # Remove explicit translator links only. Never replace or rename a shared author.
-    retained = [name for name in library['authors'] if name not in epub['translators']]
-    if retained and retained != library['authors'] and sorted(retained) == sorted(epub['authors']):
-        changes['authors'] = retained
+    changes = {field: epub[field] for field in ('title', 'description')
+               if epub.get(field) and library.get(field) != epub[field]}
+    if len(changes.get('title', '')) > 512 or any(ord(char) < 32 for char in changes.get('title', '')):
+        changes.pop('title', None)
+    series = epub['series']
     position = integer_series_position(epub['position'])
-    if epub['series'] and position is not None:
-        if series_name_key(library['series']) != series_name_key(epub['series']):
-            changes['series'] = epub['series']
-        if _position_key(library['position'], stored=True) != position:
-            changes['position'] = str(position)
+    if series and series_name_key(library['series']) != series_name_key(series):
+        changes['series'] = series
+    if series and position is not None and _position_key(library['position'], stored=True) != position:
+        changes['position'] = str(position)
     return changes
 
 
-def apply_book_metadata(book_id: int, revision: str) -> bool:
-    """Apply a fresh preview to one book; do not touch files or shop data."""
+def _sort_title(title: str) -> str:
+    # Match the configured sort rule used by Calibre-Web's books_update trigger.
+    from cps import config
+    from cps.string_helper import strip_whitespaces
+
+    match = re.search(config.config_title_regex, title, re.IGNORECASE)
+    if match:
+        prefix = match.group(1)
+        title = title[len(prefix):] + ', ' + prefix
+    return strip_whitespaces(title)
+
+
+def apply_book_metadata(book_id: int, revision: str, selected: set[str]) -> dict | None:
+    """Apply selected fields and return committed store text, without contacting Mozello."""
     with closing(_connect_rw()) as conn, conn:
-        # Calibre's books trigger requires the function even on updates that never set title.
-        conn.create_function('title_sort', 1, lambda title: title)
+        # Calibre requires a registered title_sort even when the title does not change.
+        conn.create_function('title_sort', 1, _sort_title if 'title' in selected else lambda title: title)
         conn.execute('BEGIN IMMEDIATE')
         review = _review_book_metadata(conn, book_id)
-        if not review or not revision or review.get('revision') != revision or not review.get('changes'):
-            return False
+        if not review or review.get('revision') != revision or not selected:
+            return None
         if epub_metadata_cache.is_reviewed(str(Path(_library_root()).resolve()), book_id, revision, must_check=True):
-            return False
-        changes = review['changes']
-        if 'authors' in changes:
-            authors = conn.execute('''SELECT l.id, a.name, a.sort FROM books_authors_link l
-                                      JOIN authors a ON a.id=l.author WHERE l.book=? ORDER BY l.id''', (book_id,)).fetchall()
-            conn.executemany('DELETE FROM books_authors_link WHERE id=? AND book=?',
-                             [(row['id'], book_id) for row in authors if row['name'] not in changes['authors']])
-            author_sort = ' & '.join(row['sort'] or row['name'] for row in authors if row['name'] in changes['authors'])
-            conn.execute('UPDATE books SET author_sort=? WHERE id=?', (author_sort, book_id))
+            return None
+        proposed = review.get('changes', {})
+        if not selected <= proposed.keys():
+            return None
+        if 'position' in selected and 'series' in proposed and 'series' not in selected:
+            return None
+        changes = {field: proposed[field] for field in selected}
+        store_text = {}
+        if 'title' in changes:
+            # File serving uses the stored path and format name, not the title.
+            # Keep both stable here so a metadata write never renames or moves files.
+            conn.execute('UPDATE books SET title=? WHERE id=?', (changes['title'], book_id))
+            store_text['title'] = changes['title']
+        if 'description' in changes:
+            description = escape(changes['description'])
+            found = conn.execute('UPDATE comments SET text=? WHERE book=?', (description, book_id))
+            if not found.rowcount:
+                conn.execute('INSERT INTO comments(book,text) VALUES (?,?)', (book_id, description))
+            store_text['description'] = description
         if 'series' in changes:
             name = changes['series']
             key = series_name_key(name)
@@ -255,7 +284,7 @@ def apply_book_metadata(book_id: int, revision: str) -> bool:
         if 'position' in changes:
             conn.execute('UPDATE books SET series_index=? WHERE id=?', (int(changes['position']), book_id))
         conn.execute("UPDATE books SET last_modified=strftime('%Y-%m-%d %H:%M:%f+00:00','now') WHERE id=?", (book_id,))
-    return True
+    return {**review['store'], 'text': store_text, 'title': changes.get('title')}
 
 
 def _identifier_map(conn: sqlite3.Connection, type_name: str) -> Dict[int, str]:

@@ -185,6 +185,7 @@ class Handler(BaseHTTPRequestHandler):
 
         options = body.get("options") if isinstance(body, dict) else None
         text_merge = isinstance(options, dict) and options.get("text_update_mode") == "merge"
+        print(json.dumps({"method": "PUT", "path": path, "body": body}, ensure_ascii=False), flush=True)
 
         with STATE.lock:
             if handle not in STATE.products:
@@ -220,6 +221,15 @@ class Handler(BaseHTTPRequestHandler):
                 after = len(STATE.pictures[handle])
             if before == after:
                 return _json_response(self, 404, {"error": True, "error_code": "not_found"})
+            return _json_response(self, 200, {"error": False, "status": "deleted"})
+
+        product = re.fullmatch(r"/v1/store/product/([^/]+)/", path)
+        if product:
+            handle = product.group(1)
+            with STATE.lock:
+                if STATE.products.pop(handle, None) is None:
+                    return _json_response(self, 404, {"error": True, "error_code": "not_found"})
+                STATE.pictures.pop(handle, None)
             return _json_response(self, 200, {"error": False, "status": "deleted"})
 
         return _json_response(self, 404, {"error": True, "error_code": "not_found"})

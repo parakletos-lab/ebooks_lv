@@ -10,11 +10,14 @@ Dainis accepted the revised scope on 27 November. The three estimated features t
 | 2 | Reader screen wake lock | [PRD](02-reader-screen-wake-lock/prd.md) | [Proposal](02-reader-screen-wake-lock/proposal.md) | [Spec](02-reader-screen-wake-lock/spec.md) | [Tasks](02-reader-screen-wake-lock/task-list.md) |
 | 3 | Use-as-app guide link | [PRD](03-use-as-app-guide-link/prd.md) | [Proposal](03-use-as-app-guide-link/proposal.md) | [Spec](03-use-as-app-guide-link/spec.md) | [Tasks](03-use-as-app-guide-link/task-list.md) |
 | 4 | EPUB metadata import | [PRD](04-epub-metadata-import/prd.md) | [Proposal](04-epub-metadata-import/proposal.md) | [Spec](04-epub-metadata-import/spec.md) | [Tasks](04-epub-metadata-import/task-list.md) |
+| 5 | Books Sync production feedback | [PRD](05-books-sync-production-review/prd.md) | [Proposal](05-books-sync-production-review/proposal.md) | [Spec](05-books-sync-production-review/spec.md) | [Tasks](05-books-sync-production-review/task-list.md) |
 
 ## Development status
 
-- **Complete locally:** OPDS entitlement, reader screen wake lock, the "Lieto kā lietotni" guide link, and new EPUB upload metadata. Production verification remains pending until the combined release. The OPDS third-title check and the existing DJV/DJVU decoder issue remain documented in their task lists.
-- **Optional follow-up:** Refresh selected metadata on an existing book without replacing the file or changing purchase links.
+- **Delivered:** OPDS entitlement checks, screen wake lock in visual readers, the "Lieto kā lietotni" guide link, and EPUB metadata import on new uploads.
+- **Delivered as a bonus:** Books Sync can compare stored EPUB metadata, apply supported corrections, ignore a reviewed difference, or open the normal edit page without re-uploading the book.
+- **Local QA passed:** Per-field selection in Books Sync and text-only sync to Mozello. Awaiting deployment and production checks.
+- **Deferred:** OPDS sign-in onboarding and production purchase verification in external readers, a pre-save duplicate choice for new uploads, full PWA installation, and the existing DJV/DJVU decoder issue. See each task list for verification still pending.
 
 ## Local QA
 

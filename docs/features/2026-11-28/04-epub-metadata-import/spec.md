@@ -1,5 +1,13 @@
 # EPUB metadata import spec
 
+## Follow-up: choose fields and sync to Mozello
+
+In Books Sync, highlight differences when a book is opened. Show unchecked checkboxes for fields with a different, non-empty EPUB value that can be applied. Enable **Update metadata** once the operator selects at least one field. Submit field keys with the comparison revision. The server recalculates the allowed changes and applies only the confirmed selection.
+
+Commit the library update first. If a linked Mozello product exists and the save changed the title or description, update just the changed text on that product in the applicable store language. Use the existing Mozello service, serialized requests, rate limit, cache invalidation, and language merge behavior. The manual full-book export also sends price, visibility, URL and cover, so use a text-only request for this follow-up. Keep language-only changes in the library until the operator explicitly chooses how to handle the store language.
+
+Report library save and Mozello sync independently. If the store rejects the update or a comparison verifies that the remote text differs, show that the book is out of sync. If a timeout leaves the outcome unknown, compare the remote text when possible and show that sync is unconfirmed until the result can be verified. Preserve the saved library values in both cases. Offer a retry using the current library values and product link. Report the result rather than assuming a failed request left the store unchanged.
+
 ## Investigation and acceptance
 
 | Fixture | Expected outcome |

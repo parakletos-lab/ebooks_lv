@@ -1396,3 +1396,35 @@ msgstr "Saglabāt pašreizējās bibliotēkas vērtības un paslēpt šīs atš�
 #: app/templates/ebookslv_books_admin.html
 msgid "Edit book"
 msgstr "Rediģēt grāmatu"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Select the fields you want to copy from the EPUB."
+msgstr "Atlasiet laukus, kurus vēlaties pārņemt no EPUB."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Saved in the library."
+msgstr "Saglabāts bibliotēkā."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Mozello text updated."
+msgstr "Mozello teksts atjaunināts."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Mozello text update failed. Check the linked product in Mozello admin."
+msgstr "Neizdevās atjaunināt Mozello tekstu. Pārbaudiet piesaistīto produktu Mozello administrācijā."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Mozello text update could not be confirmed. Check the linked product in Mozello admin."
+msgstr "Neizdevās apstiprināt Mozello teksta atjaunināšanu. Pārbaudiet piesaistīto produktu Mozello administrācijā."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "No supported store language. Check the linked product in Mozello admin."
+msgstr "Nav atbalstītas veikala valodas. Pārbaudiet piesaistīto produktu Mozello administrācijā."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Also update the linked Mozello product in this language:"
+msgstr "Atjaunināt arī piesaistīto Mozello produktu šajā valodā:"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Select Series before changing its position."
+msgstr "Pirms numura maiņas atlasiet sēriju."

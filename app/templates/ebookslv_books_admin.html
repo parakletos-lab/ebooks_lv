@@ -87,13 +87,19 @@
     "differs": _('Differs'),
     "metadataDiffers": _('Metadata differs'),
     "updateMetadata": _('Update metadata'),
-    "updateFields": _('Only highlighted fields marked for update will change.'),
+    "updateFields": _('Select the fields you want to copy from the EPUB.'),
     "willUpdate": _('Will update'),
     "confirmUpdate": _('Update these library fields from the EPUB? The file, price and purchases will not change.'),
     "updateFailed": _('Could not update metadata. Reopen the details and try again.'),
-    "metadataUpdated": _('Metadata updated.'),
+    "metadataUpdated": _('Saved in the library.'),
     "keepMetadata": _('Ignore differences'),
     "editBook": _('Edit book'),
+    "storeConfirmed": _('Mozello text updated.'),
+    "storeFailed": _('Mozello text update failed. Check the linked product in Mozello admin.'),
+    "storeUnknown": _('Mozello text update could not be confirmed. Check the linked product in Mozello admin.'),
+    "storeLanguageMissing": _('No supported store language. Check the linked product in Mozello admin.'),
+    "storeWillSync": _('Also update the linked Mozello product in this language:'),
+    "positionRequiresSeries": _('Select Series before changing its position.'),
     "metadataKept": _('Reviewed: library values kept.'),
     "confirmKeepMetadata": _('Keep the current library values and dismiss these differences?'),
     "fieldTitle": _('Title'),
@@ -349,26 +355,30 @@
     edit.className = 'btn btn-default btn-sm';
     edit.href = editBookUrl.replace(/\/0$/, `/${bookId}`);
     edit.textContent = strings.editBook;
-    if(!entry || !entry.data){
-      cell.textContent = t(entry && entry.error ? 'metadataError' : 'metadataLoading');
+    if(!entry?.data?.library){
+      cell.textContent = t(entry?.error || entry?.data ? 'metadataError' : 'metadataLoading');
       actions.append(edit);
+      if(entry?.message){
+        const note = document.createElement('span');
+        note.textContent = entry.message;
+        actions.append(note);
+      }
       cell.prepend(actions);
       return row;
     }
     const {library, epub, status} = entry.data;
-    // EPUB translator roles still drive author corrections. Show a separate row
-    // only if the library starts storing translators as their own field.
-    const fields = [
-      ['title', 'fieldTitle'], ['authors', 'fieldAuthors'],
-      ['series', 'fieldSeries'], ['position', 'fieldPosition'], ['language', 'fieldLanguage'],
-      ['publisher', 'fieldPublisher'], ['tags', 'fieldTags'], ['description', 'fieldDescription']
-    ];
+    // Translator roles still affect new uploads. This panel only displays stored library fields.
+    const changes = entry.data.changes || {};
+    const fields = Object.entries(metadataFieldLabels).sort(([a], [b]) => Number(b in changes) - Number(a in changes));
+    const selected = entry.selected ??= new Set();
     const show = value => escapeHtml((Array.isArray(value) ? value.join(', ') : value) || '—');
     const items = fields.map(([field, label]) => {
       const proposed = Object.prototype.hasOwnProperty.call(entry.data.changes || {}, field);
       const changed = proposed || (hasDifferences(entry.data) && entry.data.differences.includes(field));
+      const name = escapeHtml(t(label));
+      const checkbox = proposed ? `<label><input type="checkbox" data-metadata-field="${field}"${selected.has(field) ? ' checked' : ''}> ${name}</label>` : name;
       return `<tr class="${changed ? 'mz-metadata-difference' : ''}">
-        <th scope="row">${escapeHtml(t(label))}${changed ? ` <span class="label mz-difference-label">${escapeHtml(proposed ? strings.willUpdate : strings.differs)}</span>` : ''}</th>
+        <th scope="row">${checkbox}${changed ? ` <span class="label mz-difference-label">${escapeHtml(strings.differs)}</span>` : ''}</th>
         <td>${show(library[field])}</td>${epub ? `<td>${show(epub[field])}</td>` : ''}</tr>`;
     }).join('');
     const notice = status === 'ok' ? '' : `<p>${escapeHtml(t(status === 'missing' ? 'epubMissing' : 'epubUnavailable'))}</p>`;
@@ -387,8 +397,38 @@
       button.disabled = !!entry.updating;
       button.addEventListener('click', () => updateMetadata(bookId, entry, action));
       actions.append(button);
+      return button;
     };
-    if(canUpdate) addAction('update', strings.updateMetadata, 'btn btn-sm mz-update-metadata');
+    if(canUpdate){
+      const update = addAction('update', strings.updateMetadata, 'btn btn-sm mz-update-metadata');
+      const checkboxes = [...cell.querySelectorAll('[data-metadata-field]')];
+      const position = checkboxes.find(box => box.dataset.metadataField === 'position');
+      const needsSeries = Object.prototype.hasOwnProperty.call(entry.data.changes, 'series');
+      function refreshSelection(){
+        if(position && needsSeries){
+          position.disabled = entry.updating || !selected.has('series');
+          position.title = position.disabled ? strings.positionRequiresSeries : '';
+          if(position.disabled && !entry.updating){
+            position.checked = false;
+            selected.delete('position');
+          }
+        }
+        for(const checkbox of checkboxes){
+          checkbox.closest('tr').classList.toggle('mz-metadata-selected', checkbox.checked);
+        }
+        update.disabled = entry.updating || !selected.size;
+      }
+      for(const checkbox of checkboxes){
+        checkbox.disabled = !!entry.updating;
+        checkbox.addEventListener('change', () => {
+          const field = checkbox.dataset.metadataField;
+          if(checkbox.checked) selected.add(field);
+          else selected.delete(field);
+          refreshSelection();
+        });
+      }
+      refreshSelection();
+    }
     if(canKeep) addAction('keep', strings.keepMetadata, 'btn btn-default btn-sm');
     actions.append(edit);
     if(note.textContent) actions.append(note);
@@ -396,8 +436,24 @@
     return row;
   }
 
+  const metadataFieldLabels = {
+    title: 'fieldTitle', description: 'fieldDescription', series: 'fieldSeries', position: 'fieldPosition',
+    authors: 'fieldAuthors', language: 'fieldLanguage', publisher: 'fieldPublisher', tags: 'fieldTags'
+  };
+
+  function fieldNames(fields){
+    return fields.map(field => t(metadataFieldLabels[field])).join(', ');
+  }
+
   async function updateMetadata(id, entry, action){
-    const confirmation = action === 'keep' ? strings.confirmKeepMetadata : strings.confirmUpdate;
+    const fields = [...(entry.selected || [])];
+    const updating = action === 'update';
+    if(updating && !fields.length) return;
+    let confirmation = updating ? `${strings.confirmUpdate}\n\n${fieldNames(fields)}` : strings.confirmKeepMetadata;
+    const store = entry.data.store;
+    if(updating && store?.handle && fields.some(field => field === 'title' || field === 'description')){
+      confirmation += store.language ? `\n\n${strings.storeWillSync} ${store.language.toUpperCase()}` : `\n\n${strings.storeLanguageMissing}`;
+    }
     if(metadata.get(id) !== entry || entry.updating || !window.confirm(confirmation)) return;
     entry.updating = true;
     render();
@@ -405,9 +461,21 @@
       entry.data = await fetchJSON('/admin/ebookslv/books/api/' + id + '/metadata', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRFToken': document.getElementById('mz-metadata-csrf').value},
-        body: JSON.stringify({revision: entry.data.revision, action})
+        body: JSON.stringify({revision: entry.data.revision, action, fields})
       });
-      entry.message = action === 'update' ? strings.metadataUpdated : null;
+      entry.selected = new Set();
+      entry.message = updating ? strings.metadataUpdated : null;
+      if(updating){
+        const book = rows.find(row => row.book_id === id);
+        if(book && entry.data.library) book.title = entry.data.library.title;
+        const sync = entry.data.store_sync;
+        if(sync){
+          const labels = {synced: 'storeConfirmed', failed: 'storeFailed', unconfirmed: 'storeUnknown',
+                          language_missing: 'storeLanguageMissing'};
+          const context = [fieldNames(sync.fields), sync.language?.toUpperCase(), sync.handle].filter(Boolean).join(' · ');
+          entry.message += ` ${t(labels[sync.status])} (${context})`;
+        }
+      }
     } catch(e){
       // Drop the stale preview so reopening the row runs a new comparison.
       metadata.delete(id);
@@ -422,7 +490,8 @@
   function toggleMetadata(id){
     expandedId = expandedId === id ? null : id;
     const entry = metadata.get(id);
-    if(expandedId === id && (entry?.error || entry?.data?.reviewed)) metadata.delete(id);
+    if(expandedId === id && (entry?.error || entry?.data?.reviewed || (entry?.data && !entry.data.library))) metadata.delete(id);
+    else if(expandedId === id && entry) entry.selected = new Set();
     render();
     loadQueuedMetadata();
   }

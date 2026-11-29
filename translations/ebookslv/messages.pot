@@ -1389,3 +1389,35 @@ msgstr ""
 #: app/templates/ebookslv_books_admin.html
 msgid "Edit book"
 msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Select the fields you want to copy from the EPUB."
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Saved in the library."
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Mozello text updated."
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Mozello text update failed. Check the linked product in Mozello admin."
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Mozello text update could not be confirmed. Check the linked product in Mozello admin."
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "No supported store language. Check the linked product in Mozello admin."
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Also update the linked Mozello product in this language:"
+msgstr ""
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Select Series before changing its position."
+msgstr ""

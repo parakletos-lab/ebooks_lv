@@ -436,14 +436,39 @@ def api_apply_book_metadata(book_id: int):
         return _json_error('invalid_preview', 400)
     action = payload.get('action', 'update')
     if action == 'keep':
-        applied = books_sync.keep_book_metadata(book_id, revision)
-    elif action == 'update':
-        applied = books_sync.apply_book_metadata(book_id, revision)
-    else:
+        if not books_sync.keep_book_metadata(book_id, revision):
+            return _json_error('stale_preview', 409)
+        return jsonify(books_sync.review_book_metadata(book_id))
+    if action != 'update':
         return _json_error('invalid_action', 400)
+    fields = payload.get('fields')
+    allowed = {'title', 'description', 'series', 'position'}
+    if not isinstance(fields, list) or not fields or len(fields) > len(allowed) or any(
+        not isinstance(field, str) or field not in allowed for field in fields
+    ) or len(set(fields)) != len(fields):
+        return _json_error('invalid_selection', 400)
+    applied = books_sync.apply_book_metadata(book_id, revision, set(fields))
     if not applied:
         return _json_error('stale_preview', 409)
-    return jsonify(books_sync.review_book_metadata(book_id))
+    sync = None
+    if applied['handle'] and applied['text']:
+        language = applied['language']
+        status = 'language_missing'
+        if language:
+            try:
+                status = mozello_service.update_linked_product_text(applied['handle'], language, applied['text'])
+            except Exception as exc:
+                # The local commit already succeeded; the store result cannot undo it.
+                LOG.warning('Could not confirm Mozello metadata update for book=%s (%s)', book_id, type(exc).__name__)
+                status = 'unconfirmed'
+        sync = {'status': status, 'fields': sorted(applied['text']), 'language': language,
+                'handle': applied['handle']}
+    try:
+        result = books_sync.review_book_metadata(book_id)
+    except Exception as exc:
+        LOG.warning('Could not refresh metadata after saving book=%s (%s)', book_id, type(exc).__name__)
+        result = None
+    return jsonify({**(result or {'status': 'unavailable'}), 'store_sync': sync})
 
 
 _PRODUCT_CACHE = {"loaded": False, "products": []}

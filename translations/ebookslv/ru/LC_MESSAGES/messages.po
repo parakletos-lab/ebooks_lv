@@ -1396,3 +1396,35 @@ msgstr "Оставить текущие значения библиотеки и
 #: app/templates/ebookslv_books_admin.html
 msgid "Edit book"
 msgstr "Редактировать книгу"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Select the fields you want to copy from the EPUB."
+msgstr "Выберите поля, которые хотите перенести из EPUB."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Saved in the library."
+msgstr "Сохранено в библиотеке."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Mozello text updated."
+msgstr "Текст в Mozello обновлён."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Mozello text update failed. Check the linked product in Mozello admin."
+msgstr "Не удалось обновить текст в Mozello. Проверьте связанный товар в панели Mozello."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Mozello text update could not be confirmed. Check the linked product in Mozello admin."
+msgstr "Не удалось подтвердить обновление текста в Mozello. Проверьте связанный товар в панели Mozello."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "No supported store language. Check the linked product in Mozello admin."
+msgstr "Нет поддерживаемого языка магазина. Проверьте связанный товар в панели Mozello."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Also update the linked Mozello product in this language:"
+msgstr "Также обновить связанный товар Mozello на этом языке:"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Select Series before changing its position."
+msgstr "Чтобы изменить номер, выберите серию."

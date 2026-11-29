@@ -87,7 +87,7 @@ def test_persistent_epub_cache_reuses_parsing_but_not_old_comparison(library, tm
         db.execute('UPDATE books SET series_index=3 WHERE id=5')
     assert books_sync.review_book_metadata(5)['changes'] == {}
     assert len(calls) == 1
-    assert not books_sync.apply_book_metadata(5, first['revision'])
+    assert not books_sync.apply_book_metadata(5, first['revision'], {'series'})
     assert len(calls) == 2  # A write never trusts cached OPF data.
     (book.parent / 'replacement').write_bytes(b'second revision')
     (book.parent / 'replacement').replace(book)
@@ -146,7 +146,7 @@ def test_keep_library_metadata_is_scoped_to_the_reviewed_revision(library, tmp_p
     engine.dispose()
     kept = books_sync.review_book_metadata(5)
     assert kept['reviewed'] and kept['changes'] == {}
-    assert not books_sync.apply_book_metadata(5, first['revision'])
+    assert not books_sync.apply_book_metadata(5, first['revision'], {'series'})
     assert book.read_bytes() == b'first revision' and (library / 'metadata.db').read_bytes() == original_book
     with sqlite3.connect(library / 'metadata.db') as db:
         db.execute("UPDATE books SET last_modified='2026-11-30' WHERE id=5")
@@ -158,13 +158,44 @@ def test_keep_library_metadata_is_scoped_to_the_reviewed_revision(library, tmp_p
     assert not books_sync.review_book_metadata(5).get('reviewed')
 
 
+def test_selected_description_preserves_manual_position_and_other_fields(library, tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'cache.db'}")
+    Base.metadata.create_all(engine)
+    monkeypatch.setattr(epub_metadata_cache, 'get_engine', lambda: engine)
+    book = library / 'book/file.epub'
+    book.write_bytes(b'original bytes')
+    with sqlite3.connect(library / 'metadata.db') as db:
+        db.execute("INSERT INTO series VALUES (1, 'Fixture Series')")
+        db.execute('INSERT INTO books_series_link VALUES (1,5,1)')
+        db.execute('UPDATE books SET series_index=4 WHERE id=5')
+    long_description = 'New &amp; readable ' + 'x' * 8200 + ' closing sentence.'
+    monkeypatch.setattr(books_sync, 'read_epub_metadata', lambda _: ET.fromstring(f'''
+        <metadata xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <dc:title>Other title</dc:title><dc:description>{long_description}</dc:description>
+            <meta name="calibre:series" content="Fixture Series"/>
+            <meta name="calibre:series_index" content="2.0"/>
+        </metadata>'''))
+    original = books_sync.review_book_metadata(5)
+    for invalid in (set(), {'authors'}, {'bogus'}):
+        assert books_sync.apply_book_metadata(5, original['revision'], invalid) is None
+    result = books_sync.apply_book_metadata(5, original['revision'], {'description'})
+    assert result['text'] == {'description': long_description}
+    current = books_sync.review_book_metadata(5)
+    assert current['library']['description'] == long_description.replace('&amp;', '&')
+    assert current['library']['position'] == '4'
+    assert current['library']['title'] == 'Rīga'
+    assert current['changes'] == {'title': 'Other title', 'position': '2'}
+    assert book.read_bytes() == b'original bytes'
+    assert books_sync.apply_book_metadata(5, original['revision'], {'position'}) is None
+
+
 def test_metadata_update_only_proposes_safe_changes():
     library = {'authors': ['Writer', 'Translator'], 'series': '', 'position': ''}
     epub = {'authors': ['Writer'], 'translators': ['Translator'], 'series': 'Series', 'position': '06'}
     assert books_sync._metadata_changes(library, epub) == {
-        'authors': ['Writer'], 'series': 'Series', 'position': '6',
+        'series': 'Series', 'position': '6',
     }
-    assert books_sync._metadata_changes(library, {**epub, 'authors': ['Someone else'], 'position': '2.2.1'}) == {}
+    assert books_sync._metadata_changes(library, {**epub, 'authors': ['Someone else'], 'position': '2.2.1'}) == {'series': 'Series'}
     assert books_sync._metadata_changes(
         {'authors': ['Writer'], 'series': 'Sērija', 'position': '6'},
         {**epub, 'series': 'Serija'},

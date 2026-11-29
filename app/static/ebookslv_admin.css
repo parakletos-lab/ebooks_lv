@@ -205,6 +205,21 @@
   background: #fff6d8;
   font-weight: 600;
 }
+.mz-metadata-selected > th,
+.mz-metadata-selected > td {
+  background: #f9dfa1;
+}
+.mz-metadata-table label:has([data-metadata-field]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  margin: 0;
+  cursor: pointer;
+}
+.mz-metadata-table [data-metadata-field] {
+  margin: 0;
+}
 .mz-difference-label[hidden] {
   display: none;
 }

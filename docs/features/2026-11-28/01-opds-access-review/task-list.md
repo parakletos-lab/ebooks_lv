@@ -5,11 +5,11 @@
 - [ ] After the [QA smoke check](../README.md#local-qa), verify fixtures with the [QA guide](../../../../.agents/skills/qa/references/qa/README.md). The seed has one purchased paid title (book 3), one free title (book 5), and one reader. Coordinate a second paid title and a reader without orders before running the full matrix.
 - [ ] Record local feed and acquisition results for guest, both readers, and admin against the [investigation matrix](spec.md#investigation-matrix). Record default role results before any QA-only role changes. Restore any changed roles and fixtures after the scenario.
 - [x] Run and clean up the initial local QA check with paid book 3 and free book 5. See [results](#initial-local-qa-results). The full matrix with an additional paid title remains pending.
-- [ ] Verify deployed access with authorized accounts after the planned release. Record differences from local QA.
+- [x] Verify the production guest feed. It listed the sampled free title and excluded the sampled paid title. Librera opened the production catalog as a guest on Android.
 - [x] Decide OPDS visibility: show free and purchased titles, hide unpurchased paid titles, and keep buying on the website.
 - [x] Apply entitlements in the app override for OPDS book feeds and acquisition without editing `calibre-web/`. Make the OPDS hot feed read-only.
 - [x] Verify the fix against the rebuilt QA stack with the two seeded EPUBs. See [local verification](#local-verification-after-the-fix).
-- [ ] Document the outcome and whether an external reader can be recommended.
+- [x] Verify Librera sign-in and purchased acquisition in local QA. See [Android authentication check](#android-authentication-check).
 
 ## Initial local QA results
 
@@ -34,4 +34,12 @@ Librera Reader 10.1.18 (Google Play) loaded a temporary local OPDS 1.2 catalog o
 
 The QA rebuild and smoke check passed. The [OPDS QA script](../../../../.agents/skills/qa/references/qa/scripts/check_opds_access.py) verified the book feed, both search routes, and an author feed for guest, buyer, no-order reader, and admin. Invalid Basic credentials and missing Download permission still returned `401`. With Download enabled, both readers could get the free EPUB, but only the buyer could get the paid EPUB. The denied request returned `404` and recorded no download. The hot feed omitted the paid book for the no-order reader without deleting existing download history. Web book details stayed visible. The script restored the temporary QA data.
 
-The full three-title runtime matrix and production checks are separate. The Android Buy-link check above used a temporary catalog, not this implementation.
+The full three-title runtime matrix remains pending. The Android Buy-link check above used a temporary catalog, not this implementation.
+
+## Android authentication check
+
+In local QA, Librera 10.1.18 prompted for a username and password after a test-only HTTP Basic `401` challenge. It then sent the buyer's credentials on the main feed, child feeds and acquisition. With Download enabled, the purchased EPUB returned `200` and opened in Librera. The guest feed excluded that EPUB. The temporary permission and download history were restored.
+
+## Deferred: sign-in setup for external readers
+
+Production `/opds` accepts guest requests without a challenge, and this Librera version has no credential fields in Add catalog. Do not promise that customers can add a paid library through this guest-open URL. Scope an authenticated entry point or another supported sign-in flow, then verify production catalog and acquisition with an authorized buyer and a reader without purchases. Preserve the existing Download requirement. Keep purchasing on the website; Buy links are not included.

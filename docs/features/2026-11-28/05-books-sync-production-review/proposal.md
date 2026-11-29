@@ -1,0 +1,7 @@
+# Books Sync production review proposal
+
+Extend the existing [EPUB metadata review](../04-epub-metadata-import/spec.md) in Books Sync. Keep the existing comparison, confirmation, revision check and admin authorization. Add per-field selection for an explicit allowlist. Compare all eight displayed fields but keep lists and language read-only.
+
+The client sends selected field keys and the comparison revision. The server derives the values from the current EPUB preview and saves the confirmed selection in one library operation. Keep the stored Calibre path and format filenames intact on title updates; verify book serving uses those references and still opens the EPUB. Update the title sort key using Calibre's configured rule. Keep the implementation in the application layer. Any change under `calibre-web/` requires approval.
+
+After the library commit, use the existing Mozello service for a text-only update to the linked product. The full-book export also sends price, visibility, URL and cover. Build the smaller request using the same authentication, serialized requests, rate limit, language merge behavior and cache invalidation. Report sync failure separately from library failure. The deployed single synchronous worker orders saves and their store writes; keep that worker model unless cross-worker write ordering is added. Bound the store request and any readback. An operator with store access can correct the linked product in Mozello admin; persistent warnings and a built-in retry are out of scope.

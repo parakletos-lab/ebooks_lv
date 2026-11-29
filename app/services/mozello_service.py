@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import List, Tuple, Optional, Dict, Any, Set, Iterable
 import hmac, hashlib, base64, json, time, threading
 from datetime import datetime
-from urllib.parse import quote_plus, urlsplit
+from urllib.parse import quote, quote_plus, urlsplit
 from sqlalchemy import text
 import requests
 from app import config
@@ -1116,6 +1116,51 @@ def upsert_product_minimal(handle: str, title: str, price: float | None) -> Tupl
         return True, data
     except Exception as exc:  # pragma: no cover
         return False, {"error": str(exc)}
+
+
+def update_linked_product_text(handle: str, language: str, text: Dict[str, str]) -> str:
+    """Merge selected text into an existing product. Never create or re-export it."""
+    headers = _api_headers()
+    if not headers or not handle or language not in _STORE_URL_LANGUAGES or not text:
+        return 'failed'
+    if set(text) - {'title', 'description'} or any(not value for value in text.values()):
+        return 'failed'
+    payload = {'product': {field: {language: value} for field, value in text.items()},
+               'options': {'text_update_mode': 'merge'}}
+    safe_handle = quote(handle, safe='')
+
+    def verify_remote() -> str:
+        invalidate_cache()
+        ok, data = fetch_product(safe_handle, timeout=5)
+        product = data.get('product') if ok else None
+        if not isinstance(product, dict) or product.get('handle') != handle:
+            return 'unconfirmed'
+        values = {field: product.get(field) for field in text}
+        if not all(isinstance(value, dict) for value in values.values()):
+            return 'unconfirmed'
+        return 'synced' if all(values[field].get(language) == value for field, value in text.items()) else 'failed'
+
+    try:
+        _throttle_wait()
+        response = requests.put(_api_url(f'/store/product/{safe_handle}/'), json=payload,
+                                headers=headers, timeout=(3, 5))
+    except requests.RequestException:
+        LOG.warning('Could not confirm Mozello metadata update for handle=%s', handle)
+        return verify_remote()
+    if 400 <= response.status_code < 500:
+        return 'failed'
+    invalidate_cache()
+    if response.status_code != 200:
+        return verify_remote()
+    try:
+        result = response.json()
+    except ValueError:
+        return verify_remote()
+    if not isinstance(result, dict):
+        return verify_remote()
+    if result.get('error') is True:
+        return 'failed'
+    return 'synced' if result.get('error') is False else verify_remote()
 
 
 def upsert_product_basic(

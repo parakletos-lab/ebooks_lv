@@ -1396,3 +1396,35 @@ msgstr "Keep the current library values and dismiss these differences?"
 #: app/templates/ebookslv_books_admin.html
 msgid "Edit book"
 msgstr "Edit book"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Select the fields you want to copy from the EPUB."
+msgstr "Select the fields you want to copy from the EPUB."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Saved in the library."
+msgstr "Saved in the library."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Mozello text updated."
+msgstr "Mozello text updated."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Mozello text update failed. Check the linked product in Mozello admin."
+msgstr "Mozello text update failed. Check the linked product in Mozello admin."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Mozello text update could not be confirmed. Check the linked product in Mozello admin."
+msgstr "Mozello text update could not be confirmed. Check the linked product in Mozello admin."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "No supported store language. Check the linked product in Mozello admin."
+msgstr "No supported store language. Check the linked product in Mozello admin."
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Also update the linked Mozello product in this language:"
+msgstr "Also update the linked Mozello product in this language:"
+
+#: app/templates/ebookslv_books_admin.html
+msgid "Select Series before changing its position."
+msgstr "Select Series before changing its position."
